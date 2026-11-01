@@ -1,37 +1,41 @@
 # Journal 2
 
-**Video:** Replace this sentence with a link anyone can view. Record `python src/find_passage.py --test`.
+## Video Link
 
-I have not been asked to change the problem statement. I still want an in-place LaTeX editor: I describe a change, it lands at the cursor or the selection, a preview sits beside the source, and each cited sentence is checked against the local PDF with the quoted lines on screen.
+[https://drive.google.com/file/d/1gwurgH_wK8FdQldN2BEg1m_Nr3gHx_Vn/view?usp=sharing](https://drive.google.com/file/d/1gwurgH_wK8FdQldN2BEg1m_Nr3gHx_Vn/view?usp=sharing)
 
-## Tasks
+## Project Decomposition
 
-1. Extract cited sentences from a `.tex` file. A fixture has a known list of sentences and cite keys, including one sentence with two keys. An AI can iterate on the parser, and I accept a change only when that list matches.
+The first task is to open a `.tex` file and edit it. The goal is so that you can type, move the cursor, and select text. For the check we need to see that the characters you type show up where the cursor is and the rest of the file stays as it was.
 
-2. Load the local source for a cite key. A key names one file, and a missing file is an error. PDF text extraction is the part I cannot fully specify, so I will iterate by opening the PDF and comparing it to the extracted text.
+The next task is to be able to generate LaTeX in line. This is so that you can describe a change, or you can accept a suggestion, and the new LaTeX lands at the cursor or replaces the selection. Only that part should change. The rest of the file stays the same and it still compiles. I have already seen some of the ways this breaks so you can hand those cases over and keep a result only when the edit is in the right place. The wording of a request is open ended so I can iterate with an LLM and accept a result only when the edit is in the right place.
 
-3. Find the passage. Split the source into paragraphs, score each against the sentence with cosine similarity on word counts, and return the winner copied from the source. I can plant a relevant paragraph and a distractor and require the right one to rank first. This is the task I prototyped.
+The next task is to be able to show a preview next to the source. In this the rendered page will sit beside the file. I can specify a test which is that a heading I typed shows up on the page. I can explore the rendering logic with an AI and simply judge its performance by looking at the page. If I want I can go farther into this looking into complexity and compilation time to see if I can make the rendering logic faster. 
 
-4. Mark the result supported, weak, or not found. Retrieval is not that decision. I can specify the case I care about: the quote is visible, and a sentence that overclaims those lines is not marked supported. I will iterate the prompt that reads the sentence next to the quote, then grade it by reading the same lines.
+The next task will be to find the citations in the file. The goal is to pull out each cited sentence and its cite key. I can write a small test file and list the sentences and keys that shoudl come out while including a commment line that should be skipped. With the help of an LLM I can continuously adjust the parser until the lists match.
 
-5. Apply an in-place edit. An instruction changes the selected span and leaves the rest of the file the same. I already have breaks from trying this by hand, so I can give an AI those cases and check the diff.
+The next task will be to check a citation against a local document. We need to match the cite key to a file that I have stored and returna quote copied from that file. I can plant one passage that should succeed and one that should not. An LLM can then change the scoring iteratively and then I keep the scoring settings only when the right quote comes back across multiple files. 
 
-6. Show a preview beside the source. One fixture is enough to test: a heading I wrote has to show up on the rendered page. I can iterate because I can see the page.
+The next task will be to judge the quote. We now need to decide whether those lines support the sentence. A test can be a line that says something happens 25 percent of the time and then a sentence that says it happened every time is not supportered. I can iterate the prompt with an LLM then grade it by reading the same lines. 
 
-7. Run one loop, edit then check a cite the edit just added. The test is a planted bad citation that must come back with a quote. I can specify that test now. I cannot run it until the edit and the verdict exist.
+The final task will be to run the check from the editor. This is putting everything together so after an in line edit the quote shows up next to the sentence. The test wil be an edit that adds a bad citation has to come back with the real quote from my document. An AI can wire the two pieces together fairly simply and I can accept the changes when the quote appears.
 
 ## Order
 
-Tasks 1, 2, and 3 go in that order, because each one consumes the previous output. I built task 3 first, on plain text, because the score is the piece I can already falsify and it is the check I am most worried about. I will fit 1 and 2 under it before I trust a quote from a real PDF. Tasks 5 and 6 can then run in parallel, since they do not depend on each other. Task 4 comes before task 7, and task 7 is last, because its test needs both an edit and a verdict. I am not starting with the editor. An edit I cannot check is the failure from journal 1.
+1. Open a `.tex` file and edit it.
+2. Generate LaTex in line and show a preview next to the source at the same time.
+3. Find the citations in the file and then check a citation against a local document.
+4. Judge the quote.
+5. Run the check from the editor.
 
-## Questions for my mentor
+The reasoning behind the order is that I am starting with the editor because the other pieces need a file on screen before I can make progress on them. The inline LaTeX edits and the preview and the citation check must be in taht file. The editor is the start and is necessary to do the other things but is not the part I am the most excited about. I am more excited about the inline generation of LaTeX.
 
-- Does supported require a verbatim span, or is a close paraphrase enough if the tool shows it?
-- Is a folder of PDFs named by cite key enough, or should I also resolve a `.bib` file?
-- May an edit touch only the selection, or may it rewrite the file if I can see the diff?
-- Is a compiled PDF next to the source enough for the preview, or should it update while I type?
-- If the check is unsure, is showing the quote and letting me accept or reject an acceptable stop?
+Once the file opens and I can type in it I can then do the inline generation and preview at the same time as they do not depend on each other. Then I can build the citations work which is finding the cited sentences and returning a quote from the local file and lastly judging the quote. Putting all of this inside of the editor is last because that step needs both the inline edit and the judgement.
 
-## What I prototyped
+## Questions
 
-I prototyped task 3. `fixtures/draft.tex` cites `smith2020` twice. The source says the hospital model cut the error rate by 12 percent, and it also has a paragraph about rainfall. Cosine similarity ranks the 12 percent paragraph first for the sentence that states that claim, and the printed quote is copied from the file. The second sentence says the model removed every error. Retrieval still returns the 12 percent paragraph, which does not contain that overclaim. The verdict is task 4, not this one. `python src/find_passage.py --test` checks both sentences.
+1. For the inline edit is it enough if the new LaTeX lands on the selection or should I also build ghost text that I accept with Tab the way Cursor does?
+2. For the preview how hard is it to go from a compiled PDF to something that auto-updates with reasonable efficiency?
+3. Is a folder of local PDFs enough or should the tool also read a `.bib` file?
+4. How do I handel unsure checks?
+

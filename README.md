@@ -1,15 +1,15 @@
 # CS1066FP
 
-An in-place LaTeX editor. You describe a change in plain language, the edit lands at the cursor or the selection, and a preview sits beside the source. The same tool checks each cited sentence against the PDF for that cite key and shows the quoted lines and the page.
+A LaTeX editor. Open a `.tex` file, type at the cursor, and select text. The rest of the file stays as it was.
 
-Project writeups are in [`journals`](journals).
+Project writeups are in [journals](journals).
 
-## Prototype
+## Editor
 
-Rank the local paragraph behind each cited sentence:
+Open `editor/index.html` in a browser. Use **Open .tex** or **Load sample**.
+
+The edit rule is checked with:
 
 ```bash
-python src/find_passage.py --test
+node editor/buffer.test.js
 ```
-
-The fixture is `fixtures/draft.tex` with sources in `fixtures/sources`.

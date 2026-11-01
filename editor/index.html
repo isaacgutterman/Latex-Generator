@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>LaTeX editor</title>
+  <style>
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; font-family: system-ui, sans-serif; color: #383838; background: #fff; }
+    header, footer { display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: #f7f7f7; }
+    header { border-bottom: 1px solid #e3e3e3; border-top: 3px solid #4b8b3b; }
+    footer { border-top: 1px solid #e3e3e3; font-size: 13px; color: #666; }
+    #name { margin-right: auto; }
+    button { font: inherit; padding: 4px 10px; background: #fff; border: 1px solid #ccc; border-radius: 3px; }
+    #editor { position: relative; flex: 1; min-height: 0; background: #fff; }
+    #highlight, #source {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+      border: 0;
+      padding: 16px 18px;
+      box-sizing: border-box;
+      font: 15px/1.55 ui-monospace, Consolas, monospace;
+      white-space: pre;
+      overflow: auto;
+      tab-size: 2;
+    }
+    #highlight { pointer-events: none; color: #383838; }
+    #source {
+      color: transparent;
+      caret-color: #242424;
+      background: transparent;
+      resize: none;
+      outline: none;
+    }
+    .command { color: #0072b4; }
+    .math-inline { color: #1f8a3b; }
+    .math-display { color: #7a3e9d; }
+    .comment { color: #8b939c; font-style: italic; }
+    .brace { color: #b35c00; }
+  </style>
+</head>
+<body>
+  <header>
+    <span id="name">untitled.tex</span>
+    <button id="open" type="button">Open .tex</button>
+    <button id="sample" type="button">Load sample</button>
+    <input id="file" type="file" accept=".tex,text/plain" hidden>
+  </header>
+  <div id="editor">
+    <pre id="highlight" aria-hidden="true"></pre>
+    <textarea id="source" wrap="off" spellcheck="false" aria-label="LaTeX source"></textarea>
+  </div>
+  <footer id="status"></footer>
+  <script src="buffer.js"></script>
+  <script src="highlight.js"></script>
+  <script src="editor.js"></script>
+</body>
+</html>
