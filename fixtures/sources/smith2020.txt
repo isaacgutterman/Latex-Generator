@@ -1,0 +1,5 @@
+Earlier work studied calibration of discharge notes and did not report an error rate.
+
+The hospital model cut the error rate by 12 percent on the held-out set. The sample was 400 notes.
+
+Rainfall in the sample cities was uncorrelated with admission volume across the study years.
