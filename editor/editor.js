@@ -85,6 +85,9 @@ function setFile(name, text) {
   history.clear();
   renderHighlight();
   renderStatus();
+  if (typeof scheduleCompile === "function") {
+    scheduleCompile();
+  }
 }
 
 document.querySelector("#open").addEventListener("click", function () {
@@ -152,6 +155,9 @@ source.addEventListener("beforeinput", function (event) {
   source.selectionEnd = result.cursor;
   renderHighlight();
   renderStatus();
+  if (typeof scheduleCompile === "function") {
+    scheduleCompile();
+  }
 });
 
 source.addEventListener("keydown", function (event) {

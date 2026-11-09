@@ -6,7 +6,13 @@ Project writeups are in [journals](journals).
 
 ## Editor
 
-Open `editor/index.html` in a browser. Use **Open .tex** or **Load sample**.
+The preview is compiled with [Tectonic](https://tectonic-typesetting.github.io/), an open-source TeX engine. The source stays on the left and the PDF opens on the right.
+
+```bash
+node editor/serve.js
+```
+
+Then open http://127.0.0.1:4173. Use **Open .tex** or **Load sample**. The PDF recompiles as you type. The first compile downloads the TeX files it needs, so it needs a network connection and can take a minute. After that, a small file compiles in one pass, about a fifth of a second, and only the latest text is compiled.
 
 The edit rule is checked with:
 
