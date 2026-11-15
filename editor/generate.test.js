@@ -1,0 +1,35 @@
+const assert = require("assert");
+const { cleanLatex, previewLatex, applyGeneration, generationMessages, prepareGeneration } = require("./generate");
+
+assert.strictEqual(cleanLatex("```latex\n$2+2$\n```"), "$2+2$");
+assert.strictEqual(cleanLatex("\\section{Notes}"), "\\section{Notes}");
+assert.strictEqual(previewLatex("```latex"), "");
+assert.strictEqual(previewLatex("```latex\n\\emph{hi}"), "\\emph{hi}");
+
+const inserted = applyGeneration("Cost:  dollars.", 6, 6, "$12$");
+assert.strictEqual(inserted.text, "Cost: $12$ dollars.");
+assert.strictEqual(inserted.cursor, 10);
+
+const replaced = applyGeneration("The cost is high.", 12, 16, "$12$");
+assert.strictEqual(replaced.text, "The cost is $12$.");
+assert.strictEqual(replaced.cursor, 16);
+
+const messages = generationMessages("a short proof of the claim", "Before ", " after", "");
+assert.strictEqual(messages[0].role, "system");
+assert.ok(messages[0].content.includes("as much LaTeX as the instruction needs"));
+assert.ok(messages[0].content.includes("Use proof, theorem, align"));
+assert.ok(messages[1].content.includes("a short proof of the claim"));
+assert.ok(messages[1].content.includes("Before "));
+assert.ok(messages[1].content.includes("nothing is selected"));
+
+const selected = generationMessages("make this bold", "A ", " B", "word");
+assert.ok(selected[1].content.includes("Selected text to replace:\nword"));
+
+assert.strictEqual(prepareGeneration({ prompt: "  " }, "sk-test").status, 400);
+assert.strictEqual(prepareGeneration({ prompt: "write $x$" }, "").status, 503);
+const ready = prepareGeneration({ prompt: "write $x$", before: "A", after: "B", selected: "" }, "sk-test");
+assert.strictEqual(ready.status, 200);
+assert.ok(ready.messages[1].content.includes("write $x$"));
+assert.ok(!JSON.stringify(ready).includes("sk-test"));
+
+console.log("generate check passed");

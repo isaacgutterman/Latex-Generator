@@ -1,2 +1,3 @@
 editor/vendor/tectonic/cache/
 editor/vendor/tectonic/work/
+.env

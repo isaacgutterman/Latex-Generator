@@ -1,0 +1,23 @@
+const assert = require("assert");
+const { ensurePackages, placePackages } = require("./generate");
+
+const proof = "\\documentclass{article}\n\\begin{document}\n\\begin{proof}x\\end{proof}\n\\end{document}\n";
+const fixed = ensurePackages(proof);
+assert.ok(fixed.indexOf("\\usepackage{amsthm}\n\\begin{document}") >= 0);
+assert.ok(fixed.indexOf("\\begin{proof}") >= 0);
+
+const loaded = "\\documentclass{article}\n\\usepackage{amsthm}\n\\begin{document}\n\\begin{proof}x\\end{proof}\n\\end{document}\n";
+assert.strictEqual(ensurePackages(loaded), loaded);
+
+const plain = "\\documentclass{article}\n\\begin{document}\nHello.\n\\end{document}\n";
+assert.strictEqual(ensurePackages(plain), plain);
+assert.strictEqual(ensurePackages("\\textbf{Hi}"), "\\textbf{Hi}");
+
+const both = ensurePackages("\\documentclass{article}\n\\begin{document}\n\\begin{align}a&=b\\end{align}\n\\begin{proof}x\\end{proof}\n\\end{document}\n");
+assert.ok(both.indexOf("\\usepackage{amsmath}\n\\usepackage{amsthm}\n\\begin{document}") >= 0);
+
+const placed = placePackages(proof);
+assert.strictEqual(placed.insertedLength, "\\usepackage{amsthm}\n".length);
+assert.ok(placed.insertedAt < proof.indexOf("\\begin{proof}"));
+
+console.log("package check passed");

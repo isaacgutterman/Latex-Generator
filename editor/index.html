@@ -12,6 +12,22 @@
     #name { margin-right: auto; }
     button { font: inherit; padding: 4px 10px; background: #fff; border: 1px solid #ccc; border-radius: 3px; }
     button:disabled { color: #888; }
+    .split { position: relative; display: flex; }
+    .split #compile { border-radius: 3px 0 0 3px; border-right: 0; }
+    #compile-menu { border-radius: 0 3px 3px 0; padding: 4px 8px; }
+    #compile-drop {
+      position: absolute;
+      top: calc(100% + 4px);
+      right: 0;
+      z-index: 2;
+      min-width: 140px;
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 3px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    #compile-drop button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: #fff; }
+    #compile-drop button[aria-checked="true"] { background: #eef6ea; }
     #workspace { display: flex; flex: 1; min-height: 0; }
     #editor { position: relative; flex: 1; min-width: 0; background: #fff; }
     #preview { flex: 1; min-width: 0; display: flex; flex-direction: column; border-left: 1px solid #e3e3e3; background: #f3f3f3; }
@@ -26,8 +42,10 @@
       padding: 16px 18px;
       box-sizing: border-box;
       font: 15px/1.55 ui-monospace, Consolas, monospace;
-      white-space: pre;
-      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+      overflow-x: hidden;
+      overflow-y: scroll;
       tab-size: 2;
     }
     #highlight { pointer-events: none; color: #383838; }
@@ -38,6 +56,65 @@
       resize: none;
       outline: none;
     }
+    #caret-mirror {
+      position: absolute;
+      top: 0;
+      left: 0;
+      visibility: hidden;
+      overflow: hidden;
+      pointer-events: none;
+      margin: 0;
+      border: 0;
+      padding: 16px 18px;
+      box-sizing: border-box;
+      font: 15px/1.55 ui-monospace, Consolas, monospace;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+      tab-size: 2;
+    }
+    #suggest {
+      position: absolute;
+      z-index: 5;
+      margin: 0;
+      padding: 4px 0;
+      list-style: none;
+      min-width: 180px;
+      max-height: 240px;
+      overflow: auto;
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 3px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    #suggest li { padding: 3px 12px; white-space: nowrap; font: 14px/1.45 ui-monospace, Consolas, monospace; cursor: pointer; }
+    #suggest li[aria-selected="true"] { background: #eef6ea; }
+    #prompt {
+      position: absolute;
+      z-index: 6;
+      width: min(440px, calc(100% - 24px));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px;
+      box-sizing: border-box;
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    }
+    #prompt[hidden] { display: none; }
+    #prompt textarea {
+      width: 100%;
+      min-height: 52px;
+      box-sizing: border-box;
+      resize: vertical;
+      padding: 6px 8px;
+      border: 1px solid #ccc;
+      border-radius: 3px;
+      font: 14px/1.4 system-ui, sans-serif;
+    }
+    #prompt-row { display: flex; gap: 8px; align-items: center; }
+    #prompt-note { font-size: 12px; color: #666; }
     .command { color: #0072b4; }
     .math-inline { color: #1f8a3b; }
     .math-display { color: #7a3e9d; }
@@ -50,13 +127,29 @@
     <span id="name">untitled.tex</span>
     <button id="open" type="button">Open .tex</button>
     <button id="sample" type="button">Load sample</button>
-    <button id="compile" type="button">Compile</button>
+    <div class="split">
+      <button id="compile" type="button">Compile</button>
+      <button id="compile-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Autocompile">&#9662;</button>
+      <div id="compile-drop" role="menu" hidden>
+        <button type="button" role="menuitemradio" data-auto="on" aria-checked="false">Autocompile on</button>
+        <button type="button" role="menuitemradio" data-auto="off" aria-checked="true">Autocompile off</button>
+      </div>
+    </div>
     <input id="file" type="file" accept=".tex,text/plain" hidden>
   </header>
   <div id="workspace">
     <div id="editor">
       <pre id="highlight" aria-hidden="true"></pre>
-      <textarea id="source" wrap="off" spellcheck="false" aria-label="LaTeX source"></textarea>
+      <textarea id="source" wrap="soft" spellcheck="false" aria-label="LaTeX source" aria-controls="suggest"></textarea>
+      <div id="caret-mirror" aria-hidden="true"></div>
+      <ul id="suggest" role="listbox" hidden></ul>
+      <form id="prompt" hidden>
+        <textarea id="prompt-input" rows="2" placeholder="Describe the LaTeX to write here" aria-label="Generation prompt"></textarea>
+        <div id="prompt-row">
+          <button type="submit">Generate</button>
+          <span id="prompt-note">Enter generates. Esc closes.</span>
+        </div>
+      </form>
     </div>
     <section id="preview" aria-label="PDF preview">
       <div id="preview-status">Compile to see the PDF.</div>
@@ -67,6 +160,8 @@
   <footer id="status"></footer>
   <script src="buffer.js"></script>
   <script src="highlight.js"></script>
+  <script src="complete.js"></script>
+  <script src="generate.js"></script>
   <script src="editor.js"></script>
   <script src="preview.js"></script>
 </body>

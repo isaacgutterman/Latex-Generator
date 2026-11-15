@@ -1,9 +1,42 @@
 const http = require("http");
+const https = require("https");
 const fs = require("fs");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
+const { prepareGeneration, ensurePackages } = require("./generate");
 
 const root = __dirname;
+
+function loadEnvFile(file) {
+  if (!fs.existsSync(file)) {
+    return;
+  }
+  const lines = fs.readFileSync(file, "utf8").split(/\r?\n/);
+  lines.forEach((line) => {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) {
+      return;
+    }
+    const eq = trimmed.indexOf("=");
+    if (eq < 1) {
+      return;
+    }
+    const key = trimmed.slice(0, eq).trim();
+    let value = trimmed.slice(eq + 1).trim();
+    if (
+      (value.startsWith("\"") && value.endsWith("\"")) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    if (!process.env[key]) {
+      process.env[key] = value;
+    }
+  });
+}
+
+loadEnvFile(path.join(root, "..", ".env"));
+loadEnvFile(path.join(root, ".env"));
 
 function resolveTectonic() {
   const candidates = process.platform === "win32"
@@ -108,7 +141,8 @@ function runTectonic(tex, onlyCached) {
       error.log = log || error.message;
       error.cachedMiss = onlyCached && (
         /not cached|failed to download|network/i.test(log) ||
-        /failed to open input file .*tectonic-format|tectonic-format-latex\.tex/i.test(log)
+        /failed to open input file .*tectonic-format|tectonic-format-latex\.tex/i.test(log) ||
+        /File `[^']+\.(sty|cls|def|fd)' not found/i.test(log)
       );
       reject(error);
     });
@@ -116,12 +150,13 @@ function runTectonic(tex, onlyCached) {
 }
 
 function compile(tex) {
+  const prepared = ensurePackages(tex);
   const job = chain.then(() =>
-    runTectonic(tex, true).catch((err) => {
+    runTectonic(prepared, true).catch((err) => {
       if (!err.cachedMiss) {
         throw err;
       }
-      return runTectonic(tex, false);
+      return runTectonic(prepared, false);
     })
   );
   chain = job.then(
@@ -129,6 +164,81 @@ function compile(tex) {
     () => {}
   );
   return job;
+}
+
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error("The prompt is too large."));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+function requestCompletion(messages) {
+  const model = process.env.OPENAI_MODEL || "gpt-4.1";
+  const payload = {
+    model: model,
+    max_completion_tokens: 4000,
+    messages: messages,
+  };
+  if (/^(gpt-6|gpt-5|o\d)/.test(model)) {
+    payload.reasoning_effort = "none";
+  }
+  const body = JSON.stringify(payload);
+  const started = Date.now();
+  console.log("generate: asking " + model);
+  return new Promise((resolve, reject) => {
+    const req = https.request({
+      hostname: "api.openai.com",
+      path: "/v1/chat/completions",
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + process.env.OPENAI_API_KEY,
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(body),
+      },
+    }, (upstream) => {
+      const chunks = [];
+      upstream.on("data", (chunk) => chunks.push(chunk));
+      upstream.on("end", () => {
+        console.log("generate: done in " + (Date.now() - started) + "ms status " + upstream.statusCode);
+        resolve({
+          statusCode: upstream.statusCode,
+          body: Buffer.concat(chunks).toString("utf8"),
+        });
+      });
+      upstream.on("error", reject);
+    });
+    req.setTimeout(45000, () => {
+      req.destroy(new Error("The model did not respond. Try the prompt again."));
+    });
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+
+async function streamGeneration(messages, res) {
+  const result = await requestCompletion(messages);
+  if (result.statusCode !== 200) {
+    const safe = result.body.replace(/sk-[A-Za-z0-9_\-]+/g, "[key]").slice(0, 500);
+    res.writeHead(502, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end(safe || "The model request failed.");
+    return;
+  }
+  const json = JSON.parse(result.body);
+  const text = json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
+  res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end(text || "");
 }
 
 function sendFile(res, file) {
@@ -145,6 +255,36 @@ function sendFile(res, file) {
 }
 
 const server = http.createServer((req, res) => {
+  if (req.method === "POST" && req.url === "/generate") {
+    readBody(req, 1000000)
+      .then((raw) => {
+        let payload;
+        try {
+          payload = JSON.parse(raw || "{}");
+        } catch (err) {
+          res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end("Type a prompt first.");
+          return null;
+        }
+        const prepared = prepareGeneration(payload, process.env.OPENAI_API_KEY || "");
+        if (prepared.error) {
+          res.writeHead(prepared.status, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end(prepared.error);
+          return null;
+        }
+        return streamGeneration(prepared.messages, res, req);
+      })
+      .catch((err) => {
+        if (res.headersSent || res.writableEnded) {
+          res.end();
+          return;
+        }
+        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(err.message || "Could not read the prompt.");
+      });
+    return;
+  }
+
   if (req.method === "POST" && req.url === "/compile") {
     const chunks = [];
     req.on("data", (chunk) => chunks.push(chunk));
