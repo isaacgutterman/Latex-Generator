@@ -1,10 +1,56 @@
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
-const { spawn } = require("child_process");
+const { spawn, spawnSync } = require("child_process");
 
 const root = __dirname;
-const tectonic = path.join(root, "vendor", "tectonic", "tectonic.exe");
+
+function resolveTectonic() {
+  const candidates = process.platform === "win32"
+    ? [path.join(root, "vendor", "tectonic", "tectonic.exe")]
+    : [
+        "tectonic",
+        path.join(root, "vendor", "tectonic", "tectonic"),
+        path.join(root, "vendor", "tectonic", "tectonic.exe"),
+      ];
+
+  for (const candidate of candidates) {
+    if (candidate === "tectonic") {
+      try {
+        const result = spawnSync(candidate, ["--version"], { stdio: "ignore" });
+        if (result.status === 0) {
+          return candidate;
+        }
+      } catch (error) {
+        // Ignore and keep checking lower-priority candidates.
+      }
+      continue;
+    }
+
+    if (!fs.existsSync(candidate)) {
+      continue;
+    }
+
+    try {
+      if (process.platform !== "win32") {
+        const mode = fs.statSync(candidate).mode;
+        if ((mode & 0o111) === 0) {
+          fs.chmodSync(candidate, mode | 0o111);
+        }
+      }
+    } catch (error) {
+      // Ignore permission issues and continue with the resolved path.
+    }
+
+    return candidate;
+  }
+
+  return process.platform === "win32"
+    ? path.join(root, "vendor", "tectonic", "tectonic.exe")
+    : "tectonic";
+}
+
+const tectonic = resolveTectonic();
 const cacheDir = path.join(root, "vendor", "tectonic", "cache");
 const workDir = path.join(root, "vendor", "tectonic", "work");
 const port = Number(process.env.PORT) || 4173;
@@ -60,7 +106,10 @@ function runTectonic(tex, onlyCached) {
       }
       const error = new Error("Tectonic exited with code " + code);
       error.log = log || error.message;
-      error.cachedMiss = onlyCached && /not cached|failed to download|network/i.test(log);
+      error.cachedMiss = onlyCached && (
+        /not cached|failed to download|network/i.test(log) ||
+        /failed to open input file .*tectonic-format|tectonic-format-latex\.tex/i.test(log)
+      );
       reject(error);
     });
   });

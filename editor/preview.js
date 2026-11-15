@@ -58,7 +58,6 @@ async function compilePreview() {
     if (!response.ok) {
       note.textContent = "Compile failed";
       showLog(await response.text());
-      lastSent = null;
       return;
     }
     const blob = await response.blob();
@@ -72,7 +71,6 @@ async function compilePreview() {
   } catch (err) {
     note.textContent = "Compile failed";
     showLog(String(err));
-    lastSent = null;
   } finally {
     running = false;
     if (queued || sourceBox.value !== lastSent) {
