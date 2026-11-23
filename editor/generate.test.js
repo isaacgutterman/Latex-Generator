@@ -30,6 +30,21 @@ assert.strictEqual(prepareGeneration({ prompt: "write $x$" }, "").status, 503);
 const ready = prepareGeneration({ prompt: "write $x$", before: "A", after: "B", selected: "" }, "sk-test");
 assert.strictEqual(ready.status, 200);
 assert.ok(ready.messages[1].content.includes("write $x$"));
+assert.strictEqual(ready.maxTokens, 4000);
 assert.ok(!JSON.stringify(ready).includes("sk-test"));
+
+const sentence = prepareGeneration({
+  mode: "sentence",
+  prompt: "Continue from the end of the current paragraph.",
+  before: "[weight 1.00]\nThe cost is twelve dollars",
+  after: "",
+  selected: "",
+}, "sk-test");
+assert.strictEqual(sentence.status, 200);
+assert.strictEqual(sentence.maxTokens, 80);
+assert.ok(sentence.messages[0].content.includes("at most one sentence"));
+assert.ok(sentence.messages[0].content.includes("compute the result"));
+assert.ok(sentence.messages[1].content.includes("[weight 1.00]"));
+assert.ok(!sentence.messages[0].content.includes("as much LaTeX as the instruction needs"));
 
 console.log("generate check passed");

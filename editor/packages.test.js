@@ -13,6 +13,13 @@ const plain = "\\documentclass{article}\n\\begin{document}\nHello.\n\\end{docume
 assert.strictEqual(ensurePackages(plain), plain);
 assert.strictEqual(ensurePackages("\\textbf{Hi}"), "\\textbf{Hi}");
 
+const math = "\\documentclass{article}\n\\begin{document}\n$x = \\frac{1}{2}$\n\\end{document}\n";
+const withFont = ensurePackages(math);
+assert.ok(withFont.indexOf("\\usepackage{lmodern}\n\\begin{document}") >= 0);
+assert.ok(withFont.indexOf("$x = \\frac{1}{2}$") >= 0);
+assert.strictEqual(ensurePackages("\\usepackage{lmodern}\n$x$"), "\\usepackage{lmodern}\n$x$");
+assert.strictEqual(ensurePackages("\\usepackage{mathptmx}\n$x$"), "\\usepackage{mathptmx}\n$x$");
+
 const both = ensurePackages("\\documentclass{article}\n\\begin{document}\n\\begin{align}a&=b\\end{align}\n\\begin{proof}x\\end{proof}\n\\end{document}\n");
 assert.ok(both.indexOf("\\usepackage{amsmath}\n\\usepackage{amsthm}\n\\begin{document}") >= 0);
 

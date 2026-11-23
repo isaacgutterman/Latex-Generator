@@ -31,6 +31,7 @@ function applyGeneration(text, start, end, generated) {
 }
 
 const PACKAGE_RULES = [
+  { name: "lmodern", pattern: /(?<!\\)\$|\\\[|\\\(|\\begin\{(?:equation\*?|align\*?|gather\*?|multline\*?|flalign\*?|split|cases)\}/ },
   { name: "amsmath", pattern: /\\begin\{(?:align\*?|gather\*?|multline\*?|flalign\*?|split|cases|subequations|equation\*)\}|\\(?:dfrac|tfrac|operatorname|tag|text)(?![A-Za-z])/ },
   { name: "amsthm", pattern: /\\begin\{(?:proof|theorem|lemma|corollary|proposition|definition|remark|example|conjecture|claim)\}/ },
   { name: "amssymb", pattern: /\\(?:mathbb|mathfrak|therefore|because|blacksquare|leqslant|geqslant)(?![A-Za-z])/ },
@@ -43,6 +44,9 @@ const PACKAGE_RULES = [
 ];
 
 function loadsPackage(tex, name) {
+  if (name === "lmodern" && /\\usepackage(\[[^\]]*\])?\{[^}\n]*\b(?:lmodern|unicode-math|mathptmx|newtxmath|newpxmath|mathpazo|fourier|libertinus|kpfonts)\b/.test(tex)) {
+    return true;
+  }
   return new RegExp("\\\\usepackage(\\[[^\\]]*\\])?\\{[^}\\n]*\\b" + name + "\\b[^}\\n]*\\}").test(tex);
 }
 
@@ -69,11 +73,42 @@ function ensurePackages(tex) {
   return placePackages(tex).text;
 }
 
-function generationMessages(prompt, before, after, selected) {
+function generationMessages(prompt, before, after, selected, mode) {
   const instruction = String(prompt || "").trim();
   const prior = clip(before, 12000, true);
   const following = clip(after, 12000, false);
   const selection = clip(selected, 12000, false);
+  if (mode === "sentence") {
+    return [
+      {
+        role: "system",
+        content: [
+          "You complete one sentence in a LaTeX document.",
+          "Return only the text to insert at the cursor.",
+          "Do not repeat text that is already written.",
+          "Write at most one sentence, then stop.",
+          "If the cursor is finishing a calculation, compute the result and return only that value in LaTeX.",
+          "Simplify the algebra. Do not describe the steps.",
+          "If the cursor is inside math, do not add surrounding dollar signs.",
+          "Do not add a preamble, a package line, markdown, or an explanation.",
+          "Context is grouped by recency. Higher weights are closer to the cursor and matter more.",
+        ].join(" "),
+      },
+      {
+        role: "user",
+        content: [
+          "Instruction:",
+          instruction,
+          "",
+          "Weighted context, oldest first:",
+          prior || "(none)",
+          "",
+          "Text immediately after the cursor:",
+          following || "(end of line)",
+        ].join("\n"),
+      },
+    ];
+  }
   return [
     {
       role: "system",
@@ -117,9 +152,11 @@ function prepareGeneration(payload, apiKey) {
   if (!apiKey) {
     return { status: 503, error: "Set OPENAI_API_KEY in a .env file in the project folder and restart the editor." };
   }
+  const mode = payload.mode === "sentence" ? "sentence" : "edit";
   return {
     status: 200,
-    messages: generationMessages(prompt, payload.before, payload.after, payload.selected),
+    maxTokens: mode === "sentence" ? 80 : 4000,
+    messages: generationMessages(prompt, payload.before, payload.after, payload.selected, mode),
   };
 }
 

@@ -115,6 +115,18 @@
     }
     #prompt-row { display: flex; gap: 8px; align-items: center; }
     #prompt-note { font-size: 12px; color: #666; }
+    #sentence-toggle[aria-pressed="true"] { background: #eef6ea; }
+    #ghost {
+      position: absolute;
+      z-index: 4;
+      margin: 0;
+      pointer-events: none;
+      color: #c8c8c8;
+      font: 15px/1.55 ui-monospace, Consolas, monospace;
+      white-space: pre-wrap;
+      overflow-wrap: break-word;
+    }
+    #ghost[hidden] { display: none; }
     .command { color: #0072b4; }
     .math-inline { color: #1f8a3b; }
     .math-display { color: #7a3e9d; }
@@ -127,6 +139,7 @@
     <span id="name">untitled.tex</span>
     <button id="open" type="button">Open .tex</button>
     <button id="sample" type="button">Load sample</button>
+    <button id="sentence-toggle" type="button" aria-pressed="false">Suggest off</button>
     <div class="split">
       <button id="compile" type="button">Compile</button>
       <button id="compile-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Autocompile">&#9662;</button>
@@ -142,6 +155,7 @@
       <pre id="highlight" aria-hidden="true"></pre>
       <textarea id="source" wrap="soft" spellcheck="false" aria-label="LaTeX source" aria-controls="suggest"></textarea>
       <div id="caret-mirror" aria-hidden="true"></div>
+      <div id="ghost" hidden></div>
       <ul id="suggest" role="listbox" hidden></ul>
       <form id="prompt" hidden>
         <textarea id="prompt-input" rows="2" placeholder="Describe the LaTeX to write here" aria-label="Generation prompt"></textarea>
@@ -162,6 +176,7 @@
   <script src="highlight.js"></script>
   <script src="complete.js"></script>
   <script src="generate.js"></script>
+  <script src="context.js"></script>
   <script src="editor.js"></script>
   <script src="preview.js"></script>
 </body>

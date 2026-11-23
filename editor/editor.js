@@ -8,6 +8,8 @@ const caretMirror = document.querySelector("#caret-mirror");
 const promptForm = document.querySelector("#prompt");
 const promptInput = document.querySelector("#prompt-input");
 const promptNote = document.querySelector("#prompt-note");
+const ghost = document.querySelector("#ghost");
+const sentenceToggle = document.querySelector("#sentence-toggle");
 const history = createHistory();
 let suggestMatches = [];
 let suggestIndex = 0;
@@ -15,6 +17,11 @@ let promptStart = 0;
 let promptEnd = 0;
 let generating = false;
 let generateAbort = null;
+let sentenceOn = false;
+let sentenceTimer = 0;
+let sentenceAbort = null;
+let ghostText = "";
+let ghostAt = 0;
 
 const SAMPLE_NAME = "sample.tex";
 const SAMPLE = [
@@ -56,6 +63,9 @@ function renderStatus() {
   status.textContent = "Ln " + at.line + ", Col " + at.column + "  " + selection;
   if (!suggestBox.hidden && suggestMatches[suggestIndex]) {
     status.textContent += "  Tab inserts \\" + suggestMatches[suggestIndex];
+  }
+  if (ghostText) {
+    status.textContent += "  Tab accepts the sentence";
   }
 }
 
@@ -198,6 +208,7 @@ function commitEdit(before, nextText, cursor) {
   if (nextText !== before.text && typeof scheduleCompile === "function") {
     scheduleCompile();
   }
+  scheduleSentence();
 }
 
 function syncPackages() {
@@ -217,6 +228,138 @@ function syncPackages() {
   renderStatus();
 }
 
+function hideGhost() {
+  window.clearTimeout(sentenceTimer);
+  ghostText = "";
+  ghost.hidden = true;
+  ghost.textContent = "";
+  renderStatus();
+}
+
+function placeGhost(index) {
+  const point = caretOffset(index);
+  ghost.style.left = point.left + "px";
+  ghost.style.top = (point.top - source.scrollTop) + "px";
+  ghost.style.maxWidth = Math.max(40, source.clientWidth - point.left - 8) + "px";
+}
+
+function showGhost(text, index) {
+  ghostText = text;
+  ghostAt = index;
+  ghost.textContent = text;
+  ghost.hidden = false;
+  placeGhost(index);
+  renderStatus();
+}
+
+function acceptSentence() {
+  if (!ghostText || source.selectionStart !== source.selectionEnd) {
+    return;
+  }
+  const before = snapshot();
+  const inserted = applyEdit(before.text, ghostAt, ghostAt, ghostText);
+  const repaired = repairMathDelimiters(inserted.text, ghostAt, ghostText.length);
+  hideGhost();
+  commitEdit(before, repaired.text, repaired.cursor);
+}
+
+async function requestSentence(prediction, cursor, text) {
+  if (sentenceAbort) {
+    sentenceAbort.abort();
+  }
+  sentenceAbort = new AbortController();
+  const signal = sentenceAbort.signal;
+  try {
+    const response = await fetch("/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        mode: "sentence",
+        prompt: prediction.insideMath
+          ? "Finish the math at the cursor. Return only the computed value to insert, with no surrounding dollar signs."
+          : "Finish the sentence at the cursor. If a calculation is in progress, give the computed result.",
+        before: prediction.before,
+        after: prediction.after,
+        selected: "",
+      }),
+      signal: signal,
+    });
+    if (!response.ok) {
+      return;
+    }
+    const raw = await response.text();
+    if (source.value !== text || source.selectionStart !== cursor || document.activeElement !== source || !sentenceOn) {
+      return;
+    }
+    const next = predictContext(source.value, cursor);
+    if (!next.ready) {
+      return;
+    }
+    const suggestion = tidyCompletion(next.paragraph, raw, next.insideMath);
+    if (!suggestion) {
+      return;
+    }
+    showGhost(suggestion, cursor - next.adjust);
+  } catch (err) {
+    if (err.name !== "AbortError") {
+      hideGhost();
+    }
+  }
+}
+
+function scheduleSentence() {
+  window.clearTimeout(sentenceTimer);
+  if (sentenceAbort) {
+    sentenceAbort.abort();
+    sentenceAbort = null;
+  }
+  hideGhost();
+  if (!sentenceOn || generating || !promptForm.hidden) {
+    return;
+  }
+  if (document.activeElement !== source || source.selectionStart !== source.selectionEnd || !suggestBox.hidden) {
+    return;
+  }
+  const cursor = source.selectionStart;
+  const text = source.value;
+  if (commandToken(text, cursor)) {
+    return;
+  }
+  const prediction = predictContext(text, cursor);
+  if (!prediction.ready) {
+    return;
+  }
+  sentenceTimer = window.setTimeout(function () {
+    if (!sentenceOn || generating || !promptForm.hidden || !suggestBox.hidden) {
+      return;
+    }
+    if (source.value !== text || source.selectionStart !== cursor || source.selectionEnd !== cursor) {
+      return;
+    }
+    if (commandToken(text, cursor)) {
+      return;
+    }
+    requestSentence(prediction, cursor, text);
+  }, 400);
+}
+
+function setSentence(on) {
+  sentenceOn = on;
+  sentenceToggle.setAttribute("aria-pressed", String(on));
+  sentenceToggle.textContent = on ? "Suggest on" : "Suggest off";
+  if (!on) {
+    window.clearTimeout(sentenceTimer);
+    if (sentenceAbort) {
+      sentenceAbort.abort();
+      sentenceAbort = null;
+    }
+    hideGhost();
+    renderStatus();
+    return;
+  }
+  scheduleSentence();
+}
+
 function setFile(name, text) {
   nameLabel.textContent = name;
   source.value = text;
@@ -230,6 +373,7 @@ function setFile(name, text) {
   if (typeof scheduleCompile === "function") {
     scheduleCompile();
   }
+  scheduleSentence();
 }
 
 document.querySelector("#open").addEventListener("click", function () {
@@ -456,6 +600,19 @@ source.addEventListener("keydown", function (event) {
       return;
     }
   }
+  if (ghostText && suggestBox.hidden) {
+    if (event.key === "Tab") {
+      event.preventDefault();
+      acceptSentence();
+      return;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      hideGhost();
+      renderStatus();
+      return;
+    }
+  }
   if (!(event.ctrlKey || event.metaKey) || event.altKey) {
     return;
   }
@@ -476,6 +633,9 @@ source.addEventListener("scroll", function () {
   }
   if (!promptForm.hidden) {
     placeNearCaret(promptForm, promptStart);
+  }
+  if (ghostText) {
+    placeGhost(ghostAt);
   }
 });
 
@@ -511,12 +671,17 @@ document.addEventListener("selectionchange", function () {
   if (document.activeElement === source) {
     renderStatus();
     refreshSuggest();
+    scheduleSentence();
   }
 });
 
 source.addEventListener("blur", function () {
   hideSuggest();
-  renderStatus();
+  if (sentenceAbort) {
+    sentenceAbort.abort();
+    sentenceAbort = null;
+  }
+  hideGhost();
 });
 
 source.addEventListener("mousedown", function () {
@@ -525,4 +690,9 @@ source.addEventListener("mousedown", function () {
   }
 });
 
+sentenceToggle.addEventListener("click", function () {
+  setSentence(!sentenceOn);
+});
+
+setSentence(false);
 setFile("untitled.tex", "");

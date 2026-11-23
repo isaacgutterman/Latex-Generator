@@ -212,11 +212,11 @@ function readBody(req, limit) {
   });
 }
 
-function requestCompletion(messages) {
+function requestCompletion(messages, maxTokens) {
   const model = process.env.OPENAI_MODEL || "gpt-4.1";
   const payload = {
     model: model,
-    max_completion_tokens: 4000,
+    max_completion_tokens: maxTokens || 4000,
     messages: messages,
   };
   if (/^(gpt-6|gpt-5|o\d)/.test(model)) {
@@ -255,8 +255,8 @@ function requestCompletion(messages) {
   });
 }
 
-async function streamGeneration(messages, res) {
-  const result = await requestCompletion(messages);
+async function streamGeneration(messages, res, maxTokens) {
+  const result = await requestCompletion(messages, maxTokens);
   if (result.statusCode !== 200) {
     const safe = result.body.replace(/sk-[A-Za-z0-9_\-]+/g, "[key]").slice(0, 500);
     res.writeHead(502, { "Content-Type": "text/plain; charset=utf-8" });
@@ -300,7 +300,7 @@ const server = http.createServer((req, res) => {
           res.end(prepared.error);
           return null;
         }
-        return streamGeneration(prepared.messages, res, req);
+        return streamGeneration(prepared.messages, res, prepared.maxTokens);
       })
       .catch((err) => {
         if (res.headersSent || res.writableEnded) {
