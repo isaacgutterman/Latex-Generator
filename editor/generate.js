@@ -43,7 +43,7 @@ const PACKAGE_RULES = [
 ];
 
 function loadsPackage(tex, name) {
-  return new RegExp("\\\\usepackage(\\[[^\\]]*\\])?\\{[^}]*\\b" + name + "\\b").test(tex);
+  return new RegExp("\\\\usepackage(\\[[^\\]]*\\])?\\{[^}\\n]*\\b" + name + "\\b[^}\\n]*\\}").test(tex);
 }
 
 function placePackages(tex) {

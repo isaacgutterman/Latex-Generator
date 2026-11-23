@@ -16,6 +16,20 @@ assert.strictEqual(ensurePackages("\\textbf{Hi}"), "\\textbf{Hi}");
 const both = ensurePackages("\\documentclass{article}\n\\begin{document}\n\\begin{align}a&=b\\end{align}\n\\begin{proof}x\\end{proof}\n\\end{document}\n");
 assert.ok(both.indexOf("\\usepackage{amsmath}\n\\usepackage{amsthm}\n\\begin{document}") >= 0);
 
+const broken = [
+  "\\documentclass{article}",
+  "\\usepackage{amsthm",
+  "\\usepackage{}",
+  "\\begin{document}",
+  "\\begin{proof}x\\end{proof}",
+  "\\end{document}",
+  "",
+].join("\n");
+const repaired = ensurePackages(broken);
+assert.ok(repaired.includes("\\usepackage{amsthm}\n"));
+assert.ok(repaired.includes("\\usepackage{amsthm\n"));
+assert.strictEqual(ensurePackages("\\usepackage[reqno]{amsthm}\n\\begin{proof}x\\end{proof}"), "\\usepackage[reqno]{amsthm}\n\\begin{proof}x\\end{proof}");
+
 const placed = placePackages(proof);
 assert.strictEqual(placed.insertedLength, "\\usepackage{amsthm}\n".length);
 assert.ok(placed.insertedAt < proof.indexOf("\\begin{proof}"));

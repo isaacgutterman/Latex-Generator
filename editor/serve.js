@@ -102,20 +102,41 @@ function insideRoot(file) {
   return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
 }
 
-function runTectonic(tex, onlyCached) {
-  return new Promise((resolve, reject) => {
-    fs.mkdirSync(cacheDir, { recursive: true });
-    fs.mkdirSync(workDir, { recursive: true });
-    const input = path.join(workDir, "main.tex");
+function saveTex(work, tex) {
+  let input;
+  try {
+    fs.mkdirSync(work, { recursive: true });
+    input = path.join(work, "main.tex");
     fs.writeFileSync(input, tex, "utf8");
-    const args = ["--untrusted", "--color", "never", "-r", "0", "-Z", "continue-on-errors", "--outdir", workDir, input];
+  } catch (err) {
+    const error = new Error("Could not save main.tex: " + err.message);
+    error.code = err.code;
+    throw error;
+  }
+  return input;
+}
+
+function runTectonic(tex, onlyCached, dirs) {
+  const cache = (dirs && dirs.cacheDir) || cacheDir;
+  const work = (dirs && dirs.workDir) || workDir;
+  const bin = (dirs && dirs.bin) || tectonic;
+  return new Promise((resolve, reject) => {
+    let input;
+    try {
+      input = saveTex(work, tex);
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    const args = ["--untrusted", "--color", "never", "-r", "0", "-Z", "continue-on-errors", "--outdir", work, input];
     if (onlyCached) {
       args.splice(5, 0, "--only-cached");
     }
     const started = process.hrtime.bigint();
-    const child = spawn(tectonic, args, {
-      cwd: workDir,
-      env: Object.assign({}, process.env, { TECTONIC_CACHE_DIR: cacheDir }),
+    fs.mkdirSync(cache, { recursive: true });
+    const child = spawn(bin, args, {
+      cwd: work,
+      env: Object.assign({}, process.env, { TECTONIC_CACHE_DIR: cache }),
       windowsHide: true,
     });
     let log = "";
@@ -131,7 +152,7 @@ function runTectonic(tex, onlyCached) {
     });
     child.on("close", (code) => {
       clearTimeout(timer);
-      const pdfPath = path.join(workDir, "main.pdf");
+      const pdfPath = path.join(work, "main.pdf");
       const ms = Number(process.hrtime.bigint() - started) / 1e6;
       if (code === 0 && fs.existsSync(pdfPath)) {
         resolve({ pdf: fs.readFileSync(pdfPath), ms: ms });
@@ -149,14 +170,21 @@ function runTectonic(tex, onlyCached) {
   });
 }
 
-function compile(tex) {
+let compileDirs = null;
+
+function setCompileDirs(dirs) {
+  compileDirs = dirs;
+}
+
+function compile(tex, dirs) {
   const prepared = ensurePackages(tex);
+  const chosen = dirs || compileDirs;
   const job = chain.then(() =>
-    runTectonic(prepared, true).catch((err) => {
+    runTectonic(prepared, true, chosen).catch((err) => {
       if (!err.cachedMiss) {
         throw err;
       }
-      return runTectonic(prepared, false);
+      return runTectonic(prepared, false, chosen);
     })
   );
   chain = job.then(
@@ -298,8 +326,9 @@ const server = http.createServer((req, res) => {
           res.end(result.pdf);
         })
         .catch((err) => {
-          res.writeHead(422, { "Content-Type": "text/plain; charset=utf-8" });
-          res.end(err.log || String(err));
+          const status = err.log ? 422 : 500;
+          res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end(err.log || err.message || String(err));
         });
     });
     return;
@@ -333,4 +362,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { compile, server };
+module.exports = { compile, saveTex, server, setCompileDirs };
