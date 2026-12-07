@@ -118,6 +118,27 @@ function saveTex(work, tex) {
   return input;
 }
 
+function presentLog(log) {
+  return String(log || "")
+    .split(/\r?\n/)
+    .filter(function (line) {
+      return !/Fontconfig error: Cannot load default config file/.test(line) &&
+        !/warning: accessing absolute path `/.test(line);
+    })
+    .join("\n")
+    .trim();
+}
+
+function needsBundleFetch(log) {
+  return /not cached|failed to download|network/i.test(log) ||
+    /failed to open input file .*tectonic-format|tectonic-format-latex\.tex/i.test(log) ||
+    /File `[^']+\.(sty|cls|def|fd|tfm|pfb|vf|otf|ttf)' not found/i.test(log) ||
+    /not loadable: Metric \(TFM\) file/i.test(log) ||
+    /unable to generate PK font/i.test(log) ||
+    /Could not locate a virtual\/physical font/i.test(log) ||
+    /physical" font for PDF output/i.test(log);
+}
+
 function runTectonic(tex, onlyCached, dirs) {
   const cache = (dirs && dirs.cacheDir) || cacheDir;
   const work = (dirs && dirs.workDir) || workDir;
@@ -138,7 +159,10 @@ function runTectonic(tex, onlyCached, dirs) {
     fs.mkdirSync(cache, { recursive: true });
     const child = spawn(bin, args, {
       cwd: work,
-      env: Object.assign({}, process.env, { TECTONIC_CACHE_DIR: cache }),
+      env: Object.assign({}, process.env, {
+        TECTONIC_CACHE_DIR: cache,
+        FONTCONFIG_FILE: path.join(root, "vendor", "tectonic", "fonts.conf"),
+      }),
       windowsHide: true,
     });
     let log = "";
@@ -161,12 +185,8 @@ function runTectonic(tex, onlyCached, dirs) {
         return;
       }
       const error = new Error("Tectonic exited with code " + code);
-      error.log = log || error.message;
-      error.cachedMiss = onlyCached && (
-        /not cached|failed to download|network/i.test(log) ||
-        /failed to open input file .*tectonic-format|tectonic-format-latex\.tex/i.test(log) ||
-        /File `[^']+\.(sty|cls|def|fd)' not found/i.test(log)
-      );
+      error.log = presentLog(log) || error.message;
+      error.cachedMiss = onlyCached && needsBundleFetch(log);
       reject(error);
     });
   });
@@ -178,8 +198,30 @@ function setCompileDirs(dirs) {
   compileDirs = dirs;
 }
 
+function documentBodyIsEmpty(tex) {
+  const source = String(tex || "");
+  const begin = source.indexOf("\\begin{document}");
+  const end = source.lastIndexOf("\\end{document}");
+  const body = begin < 0
+    ? source
+    : source.slice(begin + "\\begin{document}".length, end < begin ? source.length : end);
+  return body.replace(/%[^\n]*/g, "").trim() === "";
+}
+
+function ensurePage(tex) {
+  if (!documentBodyIsEmpty(tex)) {
+    return tex;
+  }
+  const marker = "\\null\n";
+  const end = tex.lastIndexOf("\\end{document}");
+  if (end < 0) {
+    return String(tex || "").replace(/\s*$/, "\n") + marker;
+  }
+  return tex.slice(0, end) + marker + tex.slice(end);
+}
+
 function compile(tex, dirs) {
-  const prepared = ensurePackages(tex);
+  const prepared = ensurePage(ensurePackages(tex));
   const chosen = dirs || compileDirs;
   const job = chain.then(() =>
     runTectonic(prepared, true, chosen).catch((err) => {

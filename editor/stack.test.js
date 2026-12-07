@@ -89,6 +89,44 @@ async function main() {
   assert.ok(goodSaved.includes("\\usepackage{lmodern}"));
   assert.ok(goodSaved.includes("The cost is $12$ dollars."));
 
+  const emptyDirs = dirs();
+  const empty = [
+    "\\documentclass{article}",
+    "\\usepackage{bm}",
+    "\\usepackage{amsmath}",
+    "\\usepackage{amssymb}",
+    "\\usepackage{amsthm}",
+    "\\usepackage{mathtools}",
+    "\\usepackage{mathrsfs}",
+    "\\usepackage{enumitem}",
+    "\\usepackage{hyperref}",
+    "\\usepackage{geometry}",
+    "\\usepackage{graphicx}",
+    "\\begin{document}",
+    "",
+    "\\end{document}",
+    "",
+  ].join("\n");
+  const blank = await compile(empty, emptyDirs);
+  assert.strictEqual(blank.pdf.slice(0, 5).toString(), "%PDF-");
+  const blankSaved = fs.readFileSync(path.join(emptyDirs.workDir, "main.tex"), "utf8");
+  assert.ok(blankSaved.includes("\\null\n\\end{document}"));
+
+  const boldDirs = dirs();
+  const bold = [
+    "\\documentclass{article}",
+    "\\usepackage{amsmath}",
+    "\\usepackage{amssymb}",
+    "\\usepackage{bm}",
+    "\\begin{document}",
+    "\\section{Bold}",
+    "The cost is $\\bm{x_{i}^{2}}$.",
+    "\\end{document}",
+    "",
+  ].join("\n");
+  const boldPdf = await compile(bold, boldDirs);
+  assert.strictEqual(boldPdf.pdf.slice(0, 5).toString(), "%PDF-");
+
   const proofDirs = dirs();
   const proved = await compile(proof, proofDirs);
   assert.strictEqual(proved.pdf.slice(0, 5).toString(), "%PDF-");

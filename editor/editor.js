@@ -459,7 +459,7 @@ document.querySelector("#sample").addEventListener("click", function () {
 });
 
 function paintGeneration(original, start, end, generated) {
-  const result = applyGeneration(original, start, end, generated);
+  const result = landGeneration(original, start, end, generated);
   source.value = result.text;
   source.selectionStart = result.cursor;
   source.selectionEnd = result.cursor;
@@ -541,14 +541,10 @@ async function submitPrompt() {
     if (!latex) {
       throw new Error("The model returned no LaTeX.");
     }
-    const result = applyGeneration(original, start, end, latex);
-    const packaged = placePackages(result.text);
-    let cursor = result.cursor;
-    if (packaged.insertedLength && cursor >= packaged.insertedAt) {
-      cursor += packaged.insertedLength;
-    }
+    const result = landGeneration(original, start, end, latex);
+    const cursor = result.cursor;
     history.push({ text: original, start: start, end: end });
-    source.value = packaged.text;
+    source.value = result.text;
     source.selectionStart = cursor;
     source.selectionEnd = cursor;
     promptStart = cursor;
