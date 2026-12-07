@@ -1,76 +1,43 @@
 # Draft
 
-Draft is a LaTeX editor that edits the file I am already in. I type, or I describe the change, and it lands at the cursor or replaces the selection. The PDF sits next to the source. A cited sentence can be checked against a source I already have, with the passage on screen.
+Draft edits a `.tex` file in place. I type, or I describe the change with Ctrl+K, and the result lands at the cursor or replaces the selection. The PDF sits next to the source. A cited sentence is checked against a source I attached, and the passage is shown on screen.
 
-## Summary
-
-The editor is a local page. Ctrl+K sends the instruction to the model and inserts the LaTeX in place. Package lines go in the preamble. If I ask for the packages a math paper needs, those lines do not get printed as words on the page. Compile is a button, and it stays off while I type.
-
-Quote checking uses only the sources attached to the open document. It reads `\cite{key}` and citations such as `(Beam and Kohane, 2018)`. A source can match by its cite key, its file name, the title in the reference list, or the author and year. The quote is a sentence copied from that file. A sentence that says "every time" is unsupported when the source says "25 percent." A weak match stays unsure and does not invent a quote.
+Package lines go in the preamble, including when I ask for the packages a math paper needs. Compile is a button and stays off while I type. Quote checking reads `\cite{key}` and citations such as `(Beam and Kohane, 2018)`, and it only uses sources attached to the open document. A match can come from the cite key, the file name, the reference title, or the author and year. "Every time" is unsupported when the source says "25 percent." A weak match stays unsure and does not invent a quote.
 
 ## Repository
 
-- `editor/` is the page, the server, and the tests.
-- `editor/vendor/tectonic/tectonic.exe` is the Windows build of Tectonic that compiles the PDF.
-- `editor/vendor/tectonic/fonts.conf` stops Fontconfig from scanning every font on the machine.
-- `editor/fixtures/` holds the small files the compile tests use.
-- `sources/weather.txt` is the source already attached to the two examples on the home page.
-- `journals/` is the course writeup of the problem.
-- `.env` is the API key. It is not in the repo.
-
-`previews/`, PDFs I attach, and `sources/opened.txt` are created while the editor is running. They are not part of the submission.
+`editor/` is the page, the server, and the tests. `editor/vendor/tectonic/` holds the Windows Tectonic binary and a Fontconfig file. `editor/fixtures/` is for the compile tests. `sources/weather.txt` is the example source. `journals/` is the course writeup. `.env` holds the API key and is not committed. `previews/`, attached PDFs, and `sources/opened.txt` are created at runtime and are not in the repo.
 
 ## Setup
 
-Windows, Node, and Python 3 with PyPDF2 (`pip install PyPDF2`). PyPDF2 is how the editor reads the text out of a PDF. The first compile needs a network connection, because Tectonic downloads packages and fonts it does not have yet.
+Windows, Node, and Python 3 with PyPDF2 (`pip install PyPDF2`). The first compile needs a network connection so Tectonic can download packages and fonts.
 
-Create `.env` in the project folder:
+Put this in `.env` in the project folder, then restart the server if you change it:
 
 ```
 OPENAI_API_KEY=your-key
 ```
 
-The model is `gpt-4.1` unless `.env` sets `OPENAI_MODEL`. Restart the server after changing that file. Generating LaTeX, and judging a quote the local check cannot decide, need the key. Opening a file, compiling, and the local part of the quote check do not.
+The model is `gpt-4.1` unless `OPENAI_MODEL` is set. The key is required to generate LaTeX and to judge a quote the local check cannot decide.
 
 ```
 node editor/serve.js
 ```
 
-Open http://127.0.0.1:4173. The home page can start a document, open a `.tex` file, or turn a PDF into a draft. Compile builds the PDF. Input sources attaches a file to the document that is open. Check quotes runs on those sources.
+Open http://127.0.0.1:4173.
 
 ## Testing
 
-These passed:
-
-```
-node editor/buffer.test.js
-node editor/highlight.test.js
-node editor/complete.test.js
-node editor/context.test.js
-node editor/generate.test.js
-node editor/packages.test.js
-node editor/check.test.js
-node editor/stack.test.js
-```
-
-The first six cover the edit, highlighting, tab completion, when a sentence suggestion is allowed to appear, and where a `\usepackage` line is inserted. `check.test.js` covers a quote that holds, "every time" against "25 percent", a PDF whose file name is not the cite key, and a citation that is skipped because that source was not attached. `stack.test.js` compiles with Tectonic: math that needs `lmodern`, a proof that needs `amsthm`, an empty draft, and a bold subscript.
-
-I also used the page itself for the home page, the source list on each document, and the quote panel. Those paths are not in the Node tests.
+These passed: `buffer.test.js`, `highlight.test.js`, `complete.test.js`, `context.test.js`, `generate.test.js`, `packages.test.js`, `check.test.js`, and `stack.test.js`, run with `node editor/<file>`. They cover in-place edits, highlighting, tab completion, sentence suggestions, where `\usepackage` lines go, a supported quote, "every time" against "25 percent", a source whose file name is not the cite key, skipped citations, and Tectonic compiles for math, a proof, an empty draft, and a bold subscript. The home page, per-document sources, and the quote panel were checked in the browser.
 
 ## Limitations
 
-- The compiler in the repo is the Windows binary.
-- The document list, the sources on each document, and the last quote check live in this browser. They do not follow me to another machine.
-- A citation can fail to match a file, or match the wrong one when two sources look similar.
-- The local quote check only settles rates and a few opposite words. Other cases wait on the model. A weak passage stays unsure.
-- Open source marks the quote in the extracted text. The PDF view goes to that page and does not mark the words inside the PDF.
-- A PDF turned into TeX keeps the wording of the PDF's text layer, including its mistakes. The layout is a draft, not a copy of the original pages.
-- An empty draft compiles as a blank page. Taking a source off a document does not delete the file in `sources/`.
+The compiler binary is Windows-only. Documents and their sources live in this browser, not on another machine. Citation matching can miss or pick the wrong file. The local quote check only settles obvious mismatches. Open source marks the quote in extracted text, not inside the PDF. PDF-to-TeX keeps the PDF's text layer, mistakes included. An empty draft compiles as a blank page.
 
 ## Next steps
 
-Match citations from a real bibliography, mark the quoted words in the PDF itself, and keep drafts somewhere other than one browser.
+Match citations from a real bibliography, mark the quoted words in the PDF, and store drafts somewhere other than one browser.
 
 ## External code
 
-The compiler is [Tectonic](https://tectonic-typesetting.github.io/). PDF text is read with [PyPDF2](https://pypi.org/project/PyPDF2/). Generation and the quote judgments the local check cannot make call the OpenAI API. I did not copy a tutorial into this repository.
+Compiling uses [Tectonic](https://tectonic-typesetting.github.io/). PDF text uses [PyPDF2](https://pypi.org/project/PyPDF2/). Generation and harder quote judgments use the OpenAI API. No tutorial code was copied into this repo.
