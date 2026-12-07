@@ -1,0 +1,12 @@
+{
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60,
+      "includeFiles": "{editor/**,sources/weather.txt}",
+      "excludeFiles": "{editor/vendor/tectonic/cache/**,editor/vendor/tectonic/work/**,editor/vendor/tectonic/tectonic.exe,editor/**/*.test.js}"
+    }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/api" }
+  ]
+}

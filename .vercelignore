@@ -1,0 +1,11 @@
+.git
+.env
+_setenv.js
+editor/vendor/tectonic/cache
+editor/vendor/tectonic/work
+editor/vendor/tectonic/tectonic.exe
+editor/vendor/tectonic/tectonic-linux.tar.gz
+previews
+sources/*.pdf
+sources/opened.txt
+sources/labels.json

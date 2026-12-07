@@ -1,0 +1,10 @@
+{
+  "name": "draft",
+  "private": true,
+  "scripts": {
+    "vercel-build": "node scripts/fetch-tectonic.js"
+  },
+  "engines": {
+    "node": "22.x"
+  }
+}

@@ -7,7 +7,18 @@ const { prepareGeneration, ensurePackages } = require("./generate");
 const { checkCitations, draftLatex, extractPdfText, findCitations, judgeMessages, parseVerdict, texFromPdf } = require("./check");
 
 const root = __dirname;
-const sourcesDir = path.join(root, "..", "sources");
+const onVercel = Boolean(process.env.VERCEL);
+const sourcesDir = onVercel ? "/tmp/draft-sources" : path.join(root, "..", "sources");
+const previewDir = onVercel ? "/tmp/draft-previews" : path.join(root, "..", "previews");
+if (onVercel) {
+  fs.mkdirSync(sourcesDir, { recursive: true });
+  fs.mkdirSync(previewDir, { recursive: true });
+  const bundledWeather = path.join(root, "..", "sources", "weather.txt");
+  const weatherCopy = path.join(sourcesDir, "weather.txt");
+  if (fs.existsSync(bundledWeather) && !fs.existsSync(weatherCopy)) {
+    fs.copyFileSync(bundledWeather, weatherCopy);
+  }
+}
 
 function loadEnvFile(file) {
   if (!fs.existsSync(file)) {
@@ -86,8 +97,8 @@ function resolveTectonic() {
 }
 
 const tectonic = resolveTectonic();
-const cacheDir = path.join(root, "vendor", "tectonic", "cache");
-const workDir = path.join(root, "vendor", "tectonic", "work");
+const cacheDir = onVercel ? "/tmp/tectonic-cache" : path.join(root, "vendor", "tectonic", "cache");
+const workDir = onVercel ? "/tmp/tectonic-work" : path.join(root, "vendor", "tectonic", "work");
 const port = Number(process.env.PORT) || 4173;
 let chain = Promise.resolve();
 
@@ -339,8 +350,6 @@ function rememberLabel(key, label) {
   writeLabels(labels);
 }
 
-const previewDir = path.join(root, "..", "previews");
-
 function previewFile(name) {
   let decoded = String(name || "");
   try {
@@ -526,7 +535,7 @@ function sendFile(res, file) {
   });
 }
 
-const server = http.createServer((req, res) => {
+function handleRequest(req, res) {
   if (req.method === "POST" && req.url === "/generate") {
     readBody(req, 1000000)
       .then((raw) => {
@@ -815,7 +824,9 @@ const server = http.createServer((req, res) => {
     return;
   }
   sendFile(res, file);
-});
+}
+
+const server = http.createServer(handleRequest);
 
 if (require.main === module) {
   server.listen(port, "127.0.0.1", () => {
@@ -823,4 +834,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { compile, saveTex, server, setCompileDirs };
+module.exports = { compile, saveTex, server, setCompileDirs, handleRequest };

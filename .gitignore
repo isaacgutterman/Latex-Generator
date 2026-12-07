@@ -1,5 +1,8 @@
 editor/vendor/tectonic/cache/
 editor/vendor/tectonic/work/
+editor/vendor/tectonic/tectonic
+editor/vendor/tectonic/tectonic-linux.tar.gz
+.vercel
 sources/*.pdf
 sources/opened.txt
 sources/labels.json

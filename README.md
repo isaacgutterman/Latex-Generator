@@ -1,8 +1,8 @@
 # Draft
 
-Draft edits a `.tex` file in place. I type, or I describe the change with Ctrl+K, and the result lands at the cursor or replaces the selection. The PDF sits next to the source. A cited sentence is checked against a source I attached, and the passage is shown on screen.
+Draft edits a `.tex` file in place. I type or I describe the change with Ctrl+K, and the result lands at the cursor or replaces the selection. The PDF sits next to the source. A cited sentence is checked against a source I attached and the passage is shown on screen.
 
-Package lines go in the preamble, including when I ask for the packages a math paper needs. Compile is a button and stays off while I type. Quote checking reads `\cite{key}` and citations such as `(Beam and Kohane, 2018)`, and it only uses sources attached to the open document. A match can come from the cite key, the file name, the reference title, or the author and year. "Every time" is unsupported when the source says "25 percent." A weak match stays unsure and does not invent a quote.
+Compile is a button and stays off while I type (auto compile can be turned on). Quote checking reads `\cite{key}` and citations such as `(Beam and Kohane, 2018)`, and it only uses sources attached to the open document. A match can come from the cite key, the file name, the reference title, or the author and year. A weak match stays unsure and does not invent a quote.
 
 ## Repository
 
@@ -24,11 +24,11 @@ The model is `gpt-4.1` unless `OPENAI_MODEL` is set. The key is required to gene
 node editor/serve.js
 ```
 
-Open http://127.0.0.1:4173.
+Open [http://127.0.0.1:4173](http://127.0.0.1:4173).
 
 ## Testing
 
-These passed: `buffer.test.js`, `highlight.test.js`, `complete.test.js`, `context.test.js`, `generate.test.js`, `packages.test.js`, `check.test.js`, and `stack.test.js`, run with `node editor/<file>`. They cover in-place edits, highlighting, tab completion, sentence suggestions, where `\usepackage` lines go, a supported quote, "every time" against "25 percent", a source whose file name is not the cite key, skipped citations, and Tectonic compiles for math, a proof, an empty draft, and a bold subscript. The home page, per-document sources, and the quote panel were checked in the browser.
+These passed: `buffer.test.js`, `highlight.test.js`, `complete.test.js`, `context.test.js`, `generate.test.js`, `packages.test.js`, `check.test.js`, and `stack.test.js`, run with `node editor/<file>`. They cover in-place edits, highlighting, tab completion, sentence suggestions, where `\usepackage` lines go, a supported quote, a source whose file name is not the cite key, skipped citations, and Tectonic compiles for math, a proof, an empty draft, and a bold subscript. The home page, per-document sources, and the quote panel were checked in the browser.
 
 ## Limitations
 
