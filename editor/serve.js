@@ -4,8 +4,10 @@ const fs = require("fs");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
 const { prepareGeneration, ensurePackages } = require("./generate");
+const { checkCitations, draftLatex, extractPdfText, findCitations, judgeMessages, parseVerdict, texFromPdf } = require("./check");
 
 const root = __dirname;
+const sourcesDir = path.join(root, "..", "sources");
 
 function loadEnvFile(file) {
   if (!fs.existsSync(file)) {
@@ -269,6 +271,203 @@ async function streamGeneration(messages, res, maxTokens) {
   res.end(text || "");
 }
 
+function labelsPath() {
+  return path.join(sourcesDir, "labels.json");
+}
+
+function readLabels() {
+  if (!fs.existsSync(labelsPath())) {
+    return {};
+  }
+  try {
+    return JSON.parse(fs.readFileSync(labelsPath(), "utf8"));
+  } catch (err) {
+    return {};
+  }
+}
+
+function writeLabels(labels) {
+  fs.mkdirSync(sourcesDir, { recursive: true });
+  fs.writeFileSync(labelsPath(), JSON.stringify(labels));
+}
+
+function rememberLabel(key, label) {
+  const labels = readLabels();
+  labels[key] = String(label || key);
+  writeLabels(labels);
+}
+
+const previewDir = path.join(root, "..", "previews");
+
+function previewFile(name) {
+  let decoded = String(name || "");
+  try {
+    decoded = decodeURIComponent(decoded);
+  } catch (err) {
+    decoded = String(name || "");
+  }
+  const clean = decoded.replace(/[^\w.-]+/g, "_").replace(/^\.+/, "").slice(0, 120);
+  if (!clean) {
+    return null;
+  }
+  return path.join(previewDir, clean + ".pdf");
+}
+
+function loadLibrary(only) {
+  const library = {};
+  const allow = Array.isArray(only)
+    ? only.map((key) => String(key || "").toLowerCase())
+    : null;
+  if (!fs.existsSync(sourcesDir)) {
+    return library;
+  }
+  const labels = readLabels();
+  fs.readdirSync(sourcesDir).forEach((name) => {
+    const full = path.join(sourcesDir, name);
+    if (!fs.statSync(full).isFile()) {
+      return;
+    }
+    const ext = path.extname(name).toLowerCase();
+    const key = path.basename(name, ext);
+    if (key === "opened" || !/^[\w.-]+$/.test(key)) {
+      return;
+    }
+    if (allow && allow.indexOf(key.toLowerCase()) < 0) {
+      return;
+    }
+    const label = labels[key] || "";
+    if (ext === ".pdf") {
+      library[key] = { text: extractPdfText(fs.readFileSync(full)), label: label };
+    } else if (ext === ".txt" || ext === ".md" || ext === ".tex") {
+      library[key] = { text: fs.readFileSync(full, "utf8"), label: label };
+    }
+  });
+  return library;
+}
+
+function findSourceFile(key) {
+  const clean = String(key || "").trim();
+  if (!/^[\w.-]+$/.test(clean) || clean.includes("..") || clean.toLowerCase() === "opened") {
+    return null;
+  }
+  if (!fs.existsSync(sourcesDir)) {
+    return null;
+  }
+  const names = fs.readdirSync(sourcesDir);
+  const found = names.find((name) => {
+    const ext = path.extname(name).toLowerCase();
+    if (ext !== ".pdf" && ext !== ".txt" && ext !== ".md" && ext !== ".tex") {
+      return false;
+    }
+    return path.basename(name, ext).toLowerCase() === clean.toLowerCase();
+  });
+  return found ? path.join(sourcesDir, found) : null;
+}
+
+function removeSource(key) {
+  const full = findSourceFile(key);
+  if (!full) {
+    return null;
+  }
+  fs.unlinkSync(full);
+  const labels = readLabels();
+  delete labels[path.basename(full, path.extname(full))];
+  writeLabels(labels);
+  return path.basename(full);
+}
+
+function renameSource(from, to) {
+  const current = findSourceFile(from);
+  if (!current) {
+    const err = new Error("That source is not loaded.");
+    err.status = 404;
+    throw err;
+  }
+  const ext = path.extname(current).toLowerCase();
+  const next = safeSourceName(to, "file" + ext);
+  if (!next || path.basename(next, ext).toLowerCase() === "opened") {
+    const err = new Error("Use a cite key such as Lewis2008.");
+    err.status = 400;
+    throw err;
+  }
+  const dest = path.join(sourcesDir, next);
+  if (fs.existsSync(dest) && path.resolve(dest).toLowerCase() !== path.resolve(current).toLowerCase()) {
+    const err = new Error("A source named " + path.basename(next, ext) + " is already loaded.");
+    err.status = 409;
+    throw err;
+  }
+  if (path.resolve(dest).toLowerCase() !== path.resolve(current).toLowerCase()) {
+    fs.renameSync(current, dest);
+  } else if (path.basename(current) !== path.basename(dest)) {
+    const temp = current + ".renaming";
+    fs.renameSync(current, temp);
+    fs.renameSync(temp, dest);
+  }
+  const labels = readLabels();
+  const previous = path.basename(current, ext);
+  const nextKey = path.basename(next, ext);
+  if (labels[previous]) {
+    labels[nextKey] = labels[previous];
+    if (previous !== nextKey) {
+      delete labels[previous];
+    }
+    writeLabels(labels);
+  }
+  return next;
+}
+
+function safeSourceName(key, filename) {
+  const cleanKey = String(key || "").trim();
+  if (!/^[\w.-]+$/.test(cleanKey) || cleanKey.includes("..")) {
+    return null;
+  }
+  const ext = path.extname(String(filename || "")).toLowerCase();
+  if (ext !== ".pdf" && ext !== ".txt" && ext !== ".md" && ext !== ".tex") {
+    return null;
+  }
+  return cleanKey + ext;
+}
+
+async function judgeWithModel(sentence, quote) {
+  if (!process.env.OPENAI_API_KEY) {
+    return null;
+  }
+  const result = await requestCompletion(judgeMessages(sentence, quote), 180);
+  if (result.statusCode !== 200) {
+    return null;
+  }
+  const json = JSON.parse(result.body);
+  const text = json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content;
+  return parseVerdict(text);
+}
+
+async function completeImport(messages) {
+  const result = await requestCompletion(messages, 8000);
+  if (result.statusCode !== 200) {
+    throw new Error("The model could not convert that PDF.");
+  }
+  const json = JSON.parse(result.body);
+  return json.choices && json.choices[0] && json.choices[0].message && json.choices[0].message.content || "";
+}
+
+function readBuffer(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error("That file is too large."));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
 function sendFile(res, file) {
   fs.readFile(file, (err, data) => {
     if (err) {
@@ -277,7 +476,10 @@ function sendFile(res, file) {
       return;
     }
     const type = types[path.extname(file).toLowerCase()] || "application/octet-stream";
-    res.writeHead(200, { "Content-Type": type });
+    res.writeHead(200, {
+      "Content-Type": type,
+      "Cache-Control": "no-store",
+    });
     res.end(data);
   });
 }
@@ -314,11 +516,17 @@ const server = http.createServer((req, res) => {
   }
 
   if (req.method === "POST" && req.url === "/compile") {
+    const projectName = req.headers["x-project-name"] || "";
     const chunks = [];
     req.on("data", (chunk) => chunks.push(chunk));
     req.on("end", () => {
       compile(Buffer.concat(chunks).toString("utf8"))
         .then((result) => {
+          const saved = previewFile(projectName);
+          if (saved) {
+            fs.mkdirSync(previewDir, { recursive: true });
+            fs.writeFileSync(saved, result.pdf);
+          }
           res.writeHead(200, {
             "Content-Type": "application/pdf",
             "X-Compile-Ms": String(Math.round(result.ms)),
@@ -331,6 +539,217 @@ const server = http.createServer((req, res) => {
           res.end(err.log || err.message || String(err));
         });
     });
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/check") {
+    readBody(req, 5000000)
+      .then(async (raw) => {
+        let payload;
+        try {
+          payload = JSON.parse(raw || "{}");
+        } catch (err) {
+          res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+          res.end(JSON.stringify({ error: "The check request was not valid." }));
+          return;
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/x-ndjson; charset=utf-8",
+          "Cache-Control": "no-cache",
+        });
+        if (res.socket) {
+          res.socket.setNoDelay(true);
+        }
+        res.write(JSON.stringify({ phase: "reading" }) + "\n");
+        await new Promise(function (resolve) {
+          setImmediate(resolve);
+        });
+        const library = loadLibrary(payload.sources);
+        const results = await checkCitations(payload.tex || "", library, judgeWithModel, async function (event) {
+          res.write(JSON.stringify(event) + "\n");
+          await new Promise(function (resolve) {
+            setTimeout(resolve, event.phase === "result" ? 140 : 60);
+          });
+        });
+        res.write(JSON.stringify({ phase: "done", total: results.length }) + "\n");
+        res.end();
+      })
+      .catch((err) => {
+        if (res.headersSent || res.writableEnded) {
+          res.end();
+          return;
+        }
+        res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: err.message || "The check failed." }));
+      });
+    return;
+  }
+
+  const requestPath = req.url.split("?")[0];
+
+  if (req.method === "GET" && requestPath === "/preview") {
+    const name = new URL(req.url, "http://127.0.0.1").searchParams.get("name") || "";
+    const saved = previewFile(name);
+    if (!saved || !fs.existsSync(saved)) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("No PDF yet.");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "application/pdf", "Cache-Control": "no-store" });
+    res.end(fs.readFileSync(saved));
+    return;
+  }
+
+  if (req.method === "GET" && (requestPath === "/sources/file" || requestPath === "/sources/text")) {
+    const key = new URL(req.url, "http://127.0.0.1").searchParams.get("key") || "";
+    const full = findSourceFile(key);
+    if (!full) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("That source is not loaded.");
+      return;
+    }
+    if (requestPath === "/sources/text") {
+      const ext = path.extname(full).toLowerCase();
+      const text = ext === ".pdf" ? extractPdfText(fs.readFileSync(full)) : fs.readFileSync(full, "utf8");
+      res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" });
+      res.end(text);
+      return;
+    }
+    const ext = path.extname(full).toLowerCase();
+    const type = ext === ".pdf" ? "application/pdf" : "text/plain; charset=utf-8";
+    res.writeHead(200, { "Content-Type": type, "Cache-Control": "no-store" });
+    res.end(fs.readFileSync(full));
+    return;
+  }
+
+  if (req.method === "GET" && requestPath === "/sources") {
+    const sources = [];
+    if (fs.existsSync(sourcesDir)) {
+      const labels = readLabels();
+      fs.readdirSync(sourcesDir).forEach((name) => {
+        const full = path.join(sourcesDir, name);
+        if (!fs.statSync(full).isFile()) {
+          return;
+        }
+        const ext = path.extname(name).toLowerCase();
+        const key = path.basename(name, ext);
+        if (key === "opened" || !/^[\w.-]+$/.test(key)) {
+          return;
+        }
+        if (ext === ".pdf" || ext === ".txt" || ext === ".md" || ext === ".tex") {
+          sources.push({ key: key, file: name, label: labels[key] || name });
+        }
+      });
+    }
+    sources.sort((a, b) => a.key.localeCompare(b.key));
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+    res.end(JSON.stringify({ sources: sources }));
+    return;
+  }
+
+  if (req.method === "DELETE" && requestPath === "/sources") {
+    const key = new URL(req.url, "http://127.0.0.1").searchParams.get("key") || "";
+    const removed = removeSource(key);
+    if (!removed) {
+      res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("That source is not loaded.");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end(removed);
+    return;
+  }
+
+  if (req.method === "POST" && requestPath === "/sources/rename") {
+    readBody(req, 100000)
+      .then((raw) => {
+        const payload = JSON.parse(raw || "{}");
+        const renamed = renameSource(payload.from, payload.to);
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(renamed);
+      })
+      .catch((err) => {
+        const status = err.status || 400;
+        res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(err.message || "Could not rename that source.");
+      });
+    return;
+  }
+
+  if (req.method === "POST" && requestPath === "/cite-keys") {
+    readBody(req, 5000000)
+      .then((raw) => {
+        const payload = JSON.parse(raw || "{}");
+        const keys = [];
+        findCitations(payload.tex || "").forEach((cite) => {
+          if (keys.indexOf(cite.key) === -1) {
+            keys.push(cite.key);
+          }
+        });
+        res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+        res.end(JSON.stringify({ keys: keys }));
+      })
+      .catch(() => {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "The cite list was not valid." }));
+      });
+    return;
+  }
+
+  if (req.method === "POST" && requestPath === "/sources") {
+    const posted = new URL(req.url, "http://127.0.0.1");
+    const savedName = safeSourceName(
+      posted.searchParams.get("key") || req.headers["x-cite-key"],
+      posted.searchParams.get("name") || req.headers["x-filename"]
+    );
+    if (!savedName) {
+      res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end("Name the file with a cite key, such as weather.pdf.");
+      return;
+    }
+    readBuffer(req, 20000000)
+      .then((data) => {
+        fs.mkdirSync(sourcesDir, { recursive: true });
+        fs.writeFileSync(path.join(sourcesDir, savedName), data);
+        const savedKey = path.basename(savedName, path.extname(savedName));
+        rememberLabel(savedKey, posted.searchParams.get("name") || savedName);
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(savedName);
+      })
+      .catch((err) => {
+        if (res.headersSent || res.writableEnded) {
+          res.end();
+          return;
+        }
+        res.writeHead(400, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(err.message || "Could not save that file.");
+      });
+    return;
+  }
+
+  if (req.method === "POST" && req.url === "/import-pdf") {
+    readBuffer(req, 20000000)
+      .then(async (data) => {
+        const extracted = extractPdfText(data).trim();
+        if (!extracted) {
+          res.writeHead(422, { "Content-Type": "text/plain; charset=utf-8" });
+          res.end("No text could be read from that PDF.");
+          return;
+        }
+        fs.mkdirSync(sourcesDir, { recursive: true });
+        fs.writeFileSync(path.join(sourcesDir, "opened.txt"), extracted, "utf8");
+        res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(draftLatex(extracted));
+      })
+      .catch((err) => {
+        if (res.headersSent || res.writableEnded) {
+          res.end();
+          return;
+        }
+        const status = err.status || 500;
+        res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(err.message || "Could not turn that PDF into LaTeX.");
+      });
     return;
   }
 

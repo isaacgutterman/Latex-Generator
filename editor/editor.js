@@ -49,12 +49,24 @@ function place(text, index) {
 }
 
 function renderHighlight() {
-  highlight.innerHTML = highlightLatex(source.value);
+  const text = source.value;
+  const range = window.supportRange;
+  if (range && range.end > range.start && range.end <= text.length) {
+    highlight.innerHTML = highlightLatex(text.slice(0, range.start))
+      + "<mark class=\"support\">" + highlightLatex(text.slice(range.start, range.end)) + "</mark>"
+      + highlightLatex(text.slice(range.end));
+  } else {
+    highlight.innerHTML = highlightLatex(text);
+  }
   highlight.scrollTop = source.scrollTop;
   highlight.scrollLeft = source.scrollLeft;
 }
 
 function renderStatus() {
+  if (window.quoteBusy) {
+    status.textContent = window.quoteBusy;
+    return;
+  }
   const start = source.selectionStart;
   const end = source.selectionEnd;
   const at = place(source.value, start);
@@ -179,6 +191,7 @@ function restore(state) {
   renderHighlight();
   renderStatus();
   refreshSuggest();
+  rememberDraft();
 }
 
 function undo() {
@@ -209,6 +222,7 @@ function commitEdit(before, nextText, cursor) {
     scheduleCompile();
   }
   scheduleSentence();
+  rememberDraft();
 }
 
 function syncPackages() {
@@ -226,6 +240,7 @@ function syncPackages() {
   source.selectionEnd = end >= packaged.insertedAt ? end + shift : end;
   renderHighlight();
   renderStatus();
+  rememberDraft();
 }
 
 function hideGhost() {
@@ -261,6 +276,9 @@ function acceptSentence() {
   const repaired = repairMathDelimiters(inserted.text, ghostAt, ghostText.length);
   hideGhost();
   commitEdit(before, repaired.text, repaired.cursor);
+  if (typeof checkQuotes === "function" && repaired.text.includes("\\cite")) {
+    checkQuotes();
+  }
 }
 
 async function requestSentence(prediction, cursor, text) {
@@ -374,6 +392,19 @@ function setFile(name, text) {
     scheduleCompile();
   }
   scheduleSentence();
+  if (typeof window.showEditor === "function") {
+    window.showEditor();
+  }
+  rememberDraft();
+  if (typeof window.onProjectOpen === "function") {
+    window.onProjectOpen(name);
+  }
+}
+
+function rememberDraft() {
+  if (typeof window.rememberProject === "function") {
+    window.rememberProject(nameLabel.textContent, source.value);
+  }
 }
 
 document.querySelector("#open").addEventListener("click", function () {
@@ -391,6 +422,36 @@ fileInput.addEventListener("change", function () {
   };
   reader.readAsText(file);
   fileInput.value = "";
+});
+
+const pdfInput = document.querySelector("#pdf-file");
+document.querySelector("#open-pdf").addEventListener("click", function () {
+  pdfInput.click();
+});
+pdfInput.addEventListener("change", async function () {
+  const file = pdfInput.files && pdfInput.files[0];
+  pdfInput.value = "";
+  if (!file) {
+    return;
+  }
+  status.textContent = "Turning the PDF into LaTeX…";
+  try {
+    const response = await fetch("/import-pdf", {
+      method: "POST",
+      headers: { "Content-Type": "application/pdf" },
+      body: await file.arrayBuffer(),
+    });
+    const body = await response.text();
+    if (!response.ok) {
+      status.textContent = body || "Could not turn that PDF into LaTeX.";
+      return;
+    }
+    const name = file.name.replace(/\.pdf$/i, "") + ".tex";
+    setFile(name, body);
+    status.textContent = "Loaded " + name + " from the PDF.";
+  } catch (err) {
+    status.textContent = "Could not turn that PDF into LaTeX.";
+  }
 });
 
 document.querySelector("#sample").addEventListener("click", function () {
@@ -495,12 +556,16 @@ async function submitPrompt() {
     renderHighlight();
     renderStatus();
     refreshSuggest();
+    rememberDraft();
     generating = false;
     generateAbort = null;
     promptInput.disabled = false;
     closePrompt();
     if (typeof compileNow === "function") {
       compileNow();
+    }
+    if (typeof checkQuotes === "function" && source.value.includes("\\cite")) {
+      checkQuotes();
     }
   } catch (err) {
     source.value = original;
@@ -695,4 +760,5 @@ sentenceToggle.addEventListener("click", function () {
 });
 
 setSentence(false);
+window.setFile = setFile;
 setFile("untitled.tex", "");

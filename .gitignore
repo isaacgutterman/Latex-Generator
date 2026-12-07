@@ -1,3 +1,7 @@
 editor/vendor/tectonic/cache/
 editor/vendor/tectonic/work/
+sources/*.pdf
+sources/opened.txt
+sources/labels.json
+previews/
 .env

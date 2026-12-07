@@ -2,176 +2,296 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>LaTeX editor</title>
+  <title>Draft</title>
   <style>
+    :root {
+      --ink: #1a2332;
+      --muted: #5d6b7c;
+      --line: #d5dde6;
+      --paper: #eef2f6;
+      --card: #ffffff;
+      --accent: #1c4f86;
+      --accent-soft: #e7eef7;
+      --ok: #1b6b43;
+      --ok-soft: #e7f4ec;
+      --red-soft: #f8ecec;
+      --gold-soft: #f8f4e6;
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      --sans: "Segoe UI", "Helvetica Neue", sans-serif;
+      --mono: "Cascadia Code", "Segoe UI Mono", Consolas, ui-monospace, monospace;
+    }
     html, body { height: 100%; margin: 0; }
-    body { display: flex; flex-direction: column; font-family: system-ui, sans-serif; color: #383838; background: #fff; }
-    header, footer { display: flex; gap: 12px; align-items: center; padding: 8px 12px; background: #f7f7f7; }
-    header { border-bottom: 1px solid #e3e3e3; border-top: 3px solid #4b8b3b; }
-    footer { border-top: 1px solid #e3e3e3; font-size: 13px; color: #666; }
-    #name { margin-right: auto; }
-    button { font: inherit; padding: 4px 10px; background: #fff; border: 1px solid #ccc; border-radius: 3px; }
-    button:disabled { color: #888; }
+    body { overflow: hidden; color: var(--ink); background: var(--paper); font-family: var(--sans); }
+    #home[hidden], #app[hidden], #file-drop[hidden], #compile-drop[hidden], #source-menu[hidden], #prompt[hidden], #suggest[hidden], #ghost[hidden], #log[hidden], #pdf[hidden], #source-read[hidden], #preview-back[hidden], #preview-pdf[hidden] { display: none !important; }
+    button, .file-button { font: inherit; color: inherit; cursor: pointer; }
+    button:disabled { color: #8a847a; cursor: default; }
+
+    #home { height: 100%; overflow: hidden; background: var(--paper); }
+    .home-page { height: 100%; box-sizing: border-box; padding: 28px 32px 24px; display: flex; flex-direction: column; gap: 20px; }
+    .home-mark { margin: 0; color: var(--accent); font-size: 13px; font-weight: 650; }
+    #home h1 { margin: 6px 0 0; font-size: 28px; font-weight: 650; line-height: 1.25; letter-spacing: -0.02em; }
+    .lede { max-width: 46rem; margin: 8px 0 0; font-size: 16px; line-height: 1.5; color: var(--muted); }
+    .start-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+    .choice, .example, .history-row {
+      width: 100%; text-align: left; background: var(--card);
+      border: 1px solid var(--line); border-radius: 10px;
+    }
+    .choice { padding: 14px 16px; }
+    .choice:hover, .example:hover, .history-row:hover { border-color: #9eb4ce; background: #f8fbfe; }
+    .choice strong, .example strong { display: block; font-size: 15px; font-weight: 650; line-height: 1.3; }
+    .choice span, .example span { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+    .home-lower { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: stretch; }
+    .home-docs { min-height: 0; overflow: auto; padding-right: 4px; }
+    .home-examples h2, .home-docs h2 { margin: 0 0 4px; font-size: 16px; font-weight: 650; }
+    .example-note, #project-empty { margin: 0 0 10px; color: var(--muted); font-size: 13px; line-height: 1.4; }
+    .example-row { display: flex; flex-direction: column; gap: 8px; }
+    .example { padding: 10px 12px; }
+    .example.holds { background: var(--ok-soft); border-color: #c5e0d0; }
+    .example.miss { background: var(--red-soft); border-color: #e7cccc; }
+    .kicker { margin: 0 0 6px; font-size: 12px; font-weight: 650; line-height: 1.2; }
+    .kicker.ok { color: var(--ok); }
+    .kicker.bad { color: #8d2f2f; }
+    #project-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .history-row { display: flex; flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; }
+    .history-ext { flex: none; font-size: 11px; font-weight: 700; color: var(--accent); }
+    .history-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 650; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .history-time { flex: none; margin: 0; color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+    #app { height: 100%; display: flex; flex-direction: column; background: var(--paper); }
+    header.app-bar, footer { display: flex; gap: 12px; align-items: center; padding: 0 16px; background: #fff; }
+    header.app-bar { height: 58px; border-bottom: 1px solid var(--line); }
+    footer { height: 34px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+    #home-button, .app-bar button, #file-drop button, #compile-drop button {
+      padding: 7px 12px; background: #fff; border: 1px solid var(--line); border-radius: 8px;
+    }
+    #home-button { background: transparent; }
+    #name { font-size: 15px; font-weight: 650; }
+    .bar-spacer { margin-right: auto; }
+    #check-quotes { background: var(--accent); color: #fff; border-color: var(--accent); }
+    #sentence-toggle[aria-pressed="true"] { background: var(--accent-soft); border-color: #b7cbe6; }
+    #source-slot { position: relative; display: flex; align-items: center; gap: 8px; }
+    #source-count { border: 0; background: transparent; padding: 0; color: var(--accent); font-size: 13px; text-decoration: underline; }
+    #source-menu {
+      position: absolute; top: calc(100% + 8px); right: 0; z-index: 8;
+      width: 300px; max-height: 280px; overflow: auto; padding: 12px;
+      background: #fff; border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 12px 32px rgba(40, 32, 20, 0.08);
+    }
+    #source-menu p { margin: 0 0 8px; font-size: 13px; line-height: 1.4; color: var(--muted); }
+    .cluster { position: relative; }
+    #file-drop, #compile-drop {
+      position: absolute; top: calc(100% + 6px); z-index: 8; min-width: 220px;
+      padding: 4px; background: #fff; border: 1px solid var(--line); border-radius: 4px;
+      box-shadow: 0 8px 20px rgba(40, 32, 20, 0.08);
+    }
+    #file-drop { left: 0; }
+    #compile-drop { right: 0; }
+    #file-drop button, #compile-drop button { display: block; width: 100%; text-align: left; border: 0; border-radius: 8px; background: transparent; }
+    #file-drop button:hover, #compile-drop button:hover, #compile-drop button[aria-checked="true"] { background: var(--accent-soft); }
     .split { position: relative; display: flex; }
-    .split #compile { border-radius: 3px 0 0 3px; border-right: 0; }
-    #compile-menu { border-radius: 0 3px 3px 0; padding: 4px 8px; }
-    #compile-drop {
-      position: absolute;
-      top: calc(100% + 4px);
-      right: 0;
-      z-index: 2;
-      min-width: 140px;
-      background: #fff;
-      border: 1px solid #ccc;
-      border-radius: 3px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-    }
-    #compile-drop button { display: block; width: 100%; text-align: left; border: 0; border-radius: 0; background: #fff; }
-    #compile-drop button[aria-checked="true"] { background: #eef6ea; }
+    .split #compile { border-radius: 8px 0 0 8px; border-right: 0; }
+    #compile-menu { border-radius: 0 8px 8px 0; padding: 7px 10px; }
+
     #workspace { display: flex; flex: 1; min-height: 0; }
-    #editor { position: relative; flex: 1; min-width: 0; background: #fff; }
-    #preview { flex: 1; min-width: 0; display: flex; flex-direction: column; border-left: 1px solid #e3e3e3; background: #f3f3f3; }
-    #preview-status { padding: 6px 12px; font-size: 13px; color: #666; background: #f7f7f7; border-bottom: 1px solid #e3e3e3; }
+    #editor { position: relative; flex: 1 1 460px; min-width: 280px; background: #fff; }
+    #preview { flex: 1 1 340px; min-width: 220px; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: #e6ebf1; }
+    #check-window {
+      flex: 0 0 400px; width: 400px; min-width: 300px; display: flex; flex-direction: column;
+      border-left: 1px solid var(--line); background: #f7f9fb;
+    }
+    #check-panel { overflow: auto; padding: 22px 22px 32px; }
+    #check-title { margin: 6px 0 0; font-size: 22px; font-weight: 650; line-height: 1.3; letter-spacing: -0.02em; }
+    #check-lead { margin: 12px 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+    #check-bar { height: 8px; background: #d5dde6; border-radius: 99px; overflow: hidden; }
+    #check-bar-fill { height: 100%; width: 0; background: var(--accent); }
+    #check-step { margin: 14px 0; font-size: 15px; font-weight: 650; }
+    #check-results { display: flex; flex-direction: column; gap: 12px; }
+    .quote-card { border: 1px solid var(--line); border-radius: 12px; padding: 14px 14px 16px; background: #fff; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+    .quote-card[data-verdict="supported"] { background: var(--ok-soft); border-color: #b7d4c4; }
+    .quote-card[data-verdict="unsupported"] { background: var(--red-soft); border-color: #e3c2c2; }
+    .quote-card[data-verdict="unsure"], .quote-card[data-verdict="missing"] { background: var(--gold-soft); border-color: #e4d7ae; }
+    .quote-card[data-verdict="waiting"], .quote-card[data-verdict="checking"] { border-style: dashed; color: #666; }
+    .quote-label { font-size: 13px; font-weight: 650; letter-spacing: 0.02em; }
+    .quote-card p { margin: 8px 0 0; font-size: 14px; line-height: 1.45; }
+    .quote-note { color: var(--muted); }
+    #source-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    #source-list li { display: flex; gap: 6px; align-items: center; }
+    #source-list input { width: 108px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+    #source-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+    #preview-status { display: flex; gap: 10px; align-items: center; padding: 10px 16px; font-size: 13px; color: var(--muted); background: #fff; border-bottom: 1px solid var(--line); }
+    #preview-note { margin-right: auto; }
+    #preview-status button { padding: 4px 8px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+    #source-read { flex: 1; overflow: auto; padding: 28px 32px 48px; background: #fff; font-size: 16px; line-height: 1.6; white-space: pre-wrap; }
     #pdf { flex: 1; width: 100%; border: 0; background: #fff; }
-    #log { margin: 0; max-height: 160px; overflow: auto; padding: 8px 12px; font: 12px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; color: #8a1f1f; background: #fff; border-top: 1px solid #e3e3e3; }
+    .quote-open { margin-top: 12px; padding: 6px 10px; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+    #log { margin: 0; max-height: 160px; overflow: auto; padding: 8px 12px; font: 12px/1.45 var(--mono); white-space: pre-wrap; color: #8a1f1f; background: #fff; border-top: 1px solid var(--line); }
     #highlight, #source {
-      position: absolute;
-      inset: 0;
-      margin: 0;
-      border: 0;
-      padding: 16px 18px;
-      box-sizing: border-box;
-      font: 15px/1.55 ui-monospace, Consolas, monospace;
-      white-space: pre-wrap;
-      overflow-wrap: break-word;
-      overflow-x: hidden;
-      overflow-y: scroll;
-      tab-size: 2;
+      position: absolute; inset: 0; margin: 0; border: 0; padding: 22px 24px; box-sizing: border-box;
+      font: 15.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: break-word;
+      overflow-x: hidden; overflow-y: scroll; tab-size: 2;
     }
-    #highlight { pointer-events: none; color: #383838; }
-    #source {
-      color: transparent;
-      caret-color: #242424;
-      background: transparent;
-      resize: none;
-      outline: none;
-    }
+    #highlight { pointer-events: none; color: var(--ink); }
+    #source { color: transparent; caret-color: #242424; background: transparent; resize: none; outline: none; }
     #caret-mirror {
-      position: absolute;
-      top: 0;
-      left: 0;
-      visibility: hidden;
-      overflow: hidden;
-      pointer-events: none;
-      margin: 0;
-      border: 0;
-      padding: 16px 18px;
-      box-sizing: border-box;
-      font: 15px/1.55 ui-monospace, Consolas, monospace;
-      white-space: pre-wrap;
-      overflow-wrap: break-word;
-      tab-size: 2;
+      position: absolute; top: 0; left: 0; visibility: hidden; overflow: hidden; pointer-events: none;
+      margin: 0; border: 0; padding: 22px 24px; box-sizing: border-box;
+      font: 15.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: break-word; tab-size: 2;
     }
     #suggest {
-      position: absolute;
-      z-index: 5;
-      margin: 0;
-      padding: 4px 0;
-      list-style: none;
-      min-width: 180px;
-      max-height: 240px;
-      overflow: auto;
-      background: #fff;
-      border: 1px solid #ccc;
-      border-radius: 3px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      position: absolute; z-index: 5; margin: 0; padding: 4px 0; list-style: none;
+      min-width: 180px; max-height: 240px; overflow: auto; background: #fff;
+      border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px rgba(40, 32, 20, 0.08);
     }
-    #suggest li { padding: 3px 12px; white-space: nowrap; font: 14px/1.45 ui-monospace, Consolas, monospace; cursor: pointer; }
-    #suggest li[aria-selected="true"] { background: #eef6ea; }
+    #suggest li { padding: 4px 12px; white-space: nowrap; font: 14px/1.45 var(--mono); cursor: pointer; }
+    #suggest li[aria-selected="true"] { background: var(--accent-soft); }
     #prompt {
-      position: absolute;
-      z-index: 6;
-      width: min(440px, calc(100% - 24px));
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      padding: 8px;
-      box-sizing: border-box;
-      background: #fff;
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+      position: absolute; z-index: 6; width: min(440px, calc(100% - 24px));
+      display: flex; flex-direction: column; gap: 8px; padding: 10px; box-sizing: border-box;
+      background: #fff; border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 8px 24px rgba(40, 32, 20, 0.08);
     }
-    #prompt[hidden] { display: none; }
     #prompt textarea {
-      width: 100%;
-      min-height: 52px;
-      box-sizing: border-box;
-      resize: vertical;
-      padding: 6px 8px;
-      border: 1px solid #ccc;
-      border-radius: 3px;
-      font: 14px/1.4 system-ui, sans-serif;
+      width: 100%; min-height: 56px; box-sizing: border-box; resize: vertical;
+      padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font: 14px/1.45 var(--sans);
     }
     #prompt-row { display: flex; gap: 8px; align-items: center; }
-    #prompt-note { font-size: 12px; color: #666; }
-    #sentence-toggle[aria-pressed="true"] { background: #eef6ea; }
+    #prompt-note { font-size: 12px; color: var(--muted); }
     #ghost {
-      position: absolute;
-      z-index: 4;
-      margin: 0;
-      pointer-events: none;
-      color: #c8c8c8;
-      font: 15px/1.55 ui-monospace, Consolas, monospace;
-      white-space: pre-wrap;
-      overflow-wrap: break-word;
+      position: absolute; z-index: 4; margin: 0; pointer-events: none; color: #c8c8c8;
+      font: 15.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: break-word;
     }
-    #ghost[hidden] { display: none; }
     .command { color: #0072b4; }
     .math-inline { color: #1f8a3b; }
     .math-display { color: #7a3e9d; }
     .comment { color: #8b939c; font-style: italic; }
+    mark.support { background: #ffe36b; color: inherit; }
     .brace { color: #b35c00; }
+    @media (max-width: 860px) {
+      .home-page { padding: 24px 18px 36px; }
+      .start-row { grid-template-columns: 1fr; }
+      .home-lower { grid-template-columns: 1fr; }
+      #home { overflow: auto; }
+      .home-page { height: auto; min-height: 100%; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <span id="name">untitled.tex</span>
-    <button id="open" type="button">Open .tex</button>
-    <button id="sample" type="button">Load sample</button>
-    <button id="sentence-toggle" type="button" aria-pressed="false">Suggest off</button>
-    <div class="split">
-      <button id="compile" type="button">Compile</button>
-      <button id="compile-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Autocompile">&#9662;</button>
-      <div id="compile-drop" role="menu" hidden>
-        <button type="button" role="menuitemradio" data-auto="on" aria-checked="false">Autocompile on</button>
-        <button type="button" role="menuitemradio" data-auto="off" aria-checked="true">Autocompile off</button>
+  <main id="home">
+    <div class="home-page">
+      <header class="home-intro">
+        <div>
+          <p class="home-mark">Draft</p>
+          <h1>Write, preview, and check a citation.</h1>
+          <p class="lede">Open a LaTeX draft or start from an example. Each document keeps its own sources, its last PDF, and its quote check.</p>
+        </div>
+        <div class="start-row">
+          <button id="home-new" class="choice" type="button"><strong>New document</strong><span>A blank article, ready to edit.</span></button>
+          <button id="home-open" class="choice" type="button"><strong>Open .tex</strong><span>Load a LaTeX file from this computer.</span></button>
+          <button id="home-pdf" class="choice" type="button"><strong>Open PDF</strong><span>Turn a PDF into an editable draft.</span></button>
+        </div>
+      </header>
+      <div class="home-lower">
+        <section class="home-docs">
+          <h2>Documents</h2>
+          <p id="project-empty">Documents you open or edit show up here.</p>
+          <ul id="project-list"></ul>
+        </section>
+        <section class="home-examples">
+          <h2>Examples</h2>
+          <p class="example-note">weather.txt is already included. Check quotes waits until you click it.</p>
+          <div class="example-row">
+            <button id="home-supported" class="example holds" type="button">
+              <p class="kicker ok">Quote holds</p>
+              <strong>The sentence matches the source</strong>
+              <span>Both say 25 percent.</span>
+            </button>
+            <button id="home-misquote" class="example miss" type="button">
+              <p class="kicker bad">Misquote</p>
+              <strong>The sentence overstates the source</strong>
+              <span>Every time, against 25 percent.</span>
+            </button>
+          </div>
+        </section>
       </div>
     </div>
-    <input id="file" type="file" accept=".tex,text/plain" hidden>
-  </header>
-  <div id="workspace">
-    <div id="editor">
-      <pre id="highlight" aria-hidden="true"></pre>
-      <textarea id="source" wrap="soft" spellcheck="false" aria-label="LaTeX source" aria-controls="suggest"></textarea>
-      <div id="caret-mirror" aria-hidden="true"></div>
-      <div id="ghost" hidden></div>
-      <ul id="suggest" role="listbox" hidden></ul>
-      <form id="prompt" hidden>
-        <textarea id="prompt-input" rows="2" placeholder="Describe the LaTeX to write here" aria-label="Generation prompt"></textarea>
-        <div id="prompt-row">
-          <button type="submit">Generate</button>
-          <span id="prompt-note">Enter generates. Esc closes.</span>
+  </main>
+
+  <div id="app" hidden>
+    <header class="app-bar">
+      <button id="home-button" type="button">Projects</button>
+      <span id="name">untitled.tex</span>
+      <span class="bar-spacer"></span>
+      <div class="cluster">
+        <button id="file-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="file-drop">File</button>
+        <div id="file-drop" role="menu" hidden>
+          <button id="new-doc" type="button">New document</button>
+          <button id="open" type="button">Open .tex</button>
+          <button id="open-pdf" type="button">Open PDF</button>
+          <button id="sample" type="button">Load sample</button>
+          <button id="demo-supported" type="button">Example: quote holds</button>
+          <button id="demo-misquote" type="button">Example: misquote</button>
         </div>
-      </form>
+      </div>
+      <div id="source-slot">
+        <button id="sources-open" type="button" onclick="document.getElementById('source-count').textContent = 'Choose a PDF…'; document.getElementById('source-file').click();">Input sources</button>
+        <button id="source-count" type="button" aria-expanded="false" aria-controls="source-menu">No sources yet</button>
+        <div id="source-menu" hidden>
+          <p id="source-menu-note">You have not added a source yet.</p>
+          <ul id="source-list"></ul>
+        </div>
+      </div>
+      <button id="sentence-toggle" type="button" aria-pressed="false">Suggest off</button>
+      <button id="check-quotes" type="button">Check quotes</button>
+      <div class="split">
+        <button id="compile" type="button">Compile</button>
+        <button id="compile-menu" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Autocompile">&#9662;</button>
+        <div id="compile-drop" role="menu" hidden>
+          <button type="button" role="menuitemradio" data-auto="on" aria-checked="false">Autocompile on</button>
+          <button type="button" role="menuitemradio" data-auto="off" aria-checked="true">Autocompile off</button>
+        </div>
+      </div>
+      <input id="file" type="file" accept=".tex,text/plain" hidden>
+      <input id="pdf-file" type="file" accept=".pdf,application/pdf" hidden>
+      <input id="source-file" type="file" accept=".pdf,application/pdf,.txt,.md,.tex,text/plain" multiple hidden onchange="if (window.saveChosenSources) { window.saveChosenSources(); } else { document.getElementById('source-count').textContent = 'Chosen ' + this.files.length + ' file(s), but the page script did not load. Reload.'; }">
+    </header>
+    <div id="workspace">
+      <div id="editor">
+        <pre id="highlight" aria-hidden="true"></pre>
+        <textarea id="source" wrap="soft" spellcheck="false" aria-label="LaTeX source" aria-controls="suggest"></textarea>
+        <div id="caret-mirror" aria-hidden="true"></div>
+        <div id="ghost" hidden></div>
+        <ul id="suggest" role="listbox" hidden></ul>
+        <form id="prompt" hidden>
+          <textarea id="prompt-input" rows="2" placeholder="Describe the LaTeX to write here" aria-label="Generation prompt"></textarea>
+          <div id="prompt-row">
+            <button type="submit">Generate</button>
+            <span id="prompt-note">Enter generates. Esc closes.</span>
+          </div>
+        </form>
+      </div>
+      <section id="preview" aria-label="PDF preview">
+        <div id="preview-status">
+          <span id="preview-note">Compile to see the PDF.</span>
+          <button id="preview-pdf" type="button" hidden>Open PDF</button>
+          <button id="preview-back" type="button" hidden>Draft PDF</button>
+        </div>
+        <iframe id="pdf" title="PDF preview"></iframe>
+        <div id="source-read" hidden></div>
+        <pre id="log" hidden></pre>
+      </section>
+      <aside id="check-window" aria-label="Quote check">
+        <div id="check-panel">
+          <p class="kicker ok">Quote check</p>
+          <h2 id="check-title">Waiting</h2>
+          <p id="check-lead">Check quotes uses the sources saved with this document. Click a result to highlight the sentence, or open the source at the quote.</p>
+          <div id="check-bar" aria-hidden="true"><div id="check-bar-fill"></div></div>
+          <p id="check-step"></p>
+          <div id="check-results"></div>
+        </div>
+      </aside>
     </div>
-    <section id="preview" aria-label="PDF preview">
-      <div id="preview-status">Compile to see the PDF.</div>
-      <iframe id="pdf" title="PDF preview"></iframe>
-      <pre id="log" hidden></pre>
-    </section>
+    <footer id="status"></footer>
   </div>
-  <footer id="status"></footer>
   <script src="buffer.js"></script>
   <script src="highlight.js"></script>
   <script src="complete.js"></script>
@@ -179,5 +299,7 @@
   <script src="context.js"></script>
   <script src="editor.js"></script>
   <script src="preview.js"></script>
+  <script src="quotes.js?v=16"></script>
+  <script src="home.js?v=6"></script>
 </body>
 </html>

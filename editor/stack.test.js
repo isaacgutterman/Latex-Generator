@@ -85,7 +85,9 @@ async function main() {
   const good = await compile(article, goodDirs);
   assert.strictEqual(good.pdf.slice(0, 5).toString(), "%PDF-");
   assert.ok(good.ms > 0);
-  assert.strictEqual(fs.readFileSync(path.join(goodDirs.workDir, "main.tex"), "utf8"), article);
+  const goodSaved = fs.readFileSync(path.join(goodDirs.workDir, "main.tex"), "utf8");
+  assert.ok(goodSaved.includes("\\usepackage{lmodern}"));
+  assert.ok(goodSaved.includes("The cost is $12$ dollars."));
 
   const proofDirs = dirs();
   const proved = await compile(proof, proofDirs);
